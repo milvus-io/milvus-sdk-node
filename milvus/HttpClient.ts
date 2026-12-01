@@ -37,6 +37,14 @@ export class HttpError extends Error {
   }
 }
 
+export type HttpClientHeaders = {
+  Authorization: string;
+  Accept: string;
+  ContentType: string;
+  'Accept-Type-Allow-Int64': string;
+  'Accept-Type-Float-Vector-Encoding'?: 'array' | 'base64';
+};
+
 /**
  * HttpBaseClient is a base class for making HTTP requests to a Milvus server.
  * It provides basic functionality for making GET and POST requests, and handles
@@ -105,13 +113,21 @@ export class HttpBaseClient {
   }
 
   // headers
-  get headers() {
+  get headers(): HttpClientHeaders {
+    const { floatVectorEncoding } = this.config;
+    if (
+      floatVectorEncoding !== undefined &&
+      floatVectorEncoding !== 'array' &&
+      floatVectorEncoding !== 'base64'
+    ) {
+      throw new TypeError("floatVectorEncoding must be 'array' or 'base64'");
+    }
     return {
       Authorization: this.authorization,
       Accept: 'application/json',
       ContentType: 'application/json',
-      ...(this.config.floatVectorEncoding !== undefined && {
-        'Accept-Type-Float-Vector-Encoding': this.config.floatVectorEncoding,
+      ...(floatVectorEncoding !== undefined && {
+        'Accept-Type-Float-Vector-Encoding': floatVectorEncoding,
       }),
       'Accept-Type-Allow-Int64':
         typeof this.config.acceptInt64 !== 'undefined'

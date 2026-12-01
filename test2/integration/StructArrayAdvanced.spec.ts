@@ -384,6 +384,43 @@ describe('StructArray advanced integration', () => {
           limit: 1,
         }),
       ];
+      const batch = await http.search({
+        ...collection,
+        ...search,
+        data: [vectorFor(33), vectorFor(33)],
+      });
+      expectHttpSuccess(batch);
+      expect(batch.data).toEqual([responses[2].data, responses[2].data]);
+
+      const profiles = await http.get({
+        collectionName: COLLECTION_NAME,
+        id: [1, BACKGROUND_ROWS + 2, BACKGROUND_ROWS + 3],
+        outputFields: ['id', 'profile'],
+      });
+      expectHttpSuccess(profiles);
+      const byId = new Map(
+        profiles.data.map(row => [Number(row.id), row.profile])
+      );
+      expect(byId.get(BACKGROUND_ROWS + 2)).toBeNull();
+      expect(byId.get(BACKGROUND_ROWS + 3)).toEqual([]);
+      const embeddings = byId
+        .get(1)
+        .map((child: { embedding: unknown }) => child.embedding);
+      const expectedVectors = [unitVector(0), vectorFor(5), vectorFor(10)];
+      if (floatVectorEncoding === 'base64') {
+        expect(embeddings).toEqual(
+          expectedVectors.map(vector => {
+            const bytes = Buffer.alloc(vector.length * 4);
+            vector.forEach((value, i) => bytes.writeFloatLE(value, i * 4));
+            return bytes.toString('base64');
+          })
+        );
+      } else {
+        expect(
+          embeddings.map((vector: number[]) => vector.map(Math.fround))
+        ).toEqual(expectedVectors.map(vector => vector.map(Math.fround)));
+      }
+
       for (const response of responses) {
         expectHttpSuccess(response);
         expect(response.data).toHaveLength(1);
