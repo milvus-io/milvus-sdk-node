@@ -41,6 +41,8 @@ type HttpClientConfigBase = {
   fetch?: Fetch;
   // accept int64
   acceptInt64?: boolean;
+  /** REST FLOAT_VECTOR output encoding on Milvus 3.0.7+. Defaults to numeric arrays. */
+  floatVectorEncoding?: 'array' | 'base64';
 };
 
 type HttpClientConfigAddress = HttpClientConfigBase & {

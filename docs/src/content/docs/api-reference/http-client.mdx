@@ -25,6 +25,7 @@ type HttpClientConfig =
       timeout?: number;
       fetch?: typeof fetch;
       acceptInt64?: boolean;
+      floatVectorEncoding?: 'array' | 'base64';
     }
   | {
       baseURL: string;
@@ -36,6 +37,7 @@ type HttpClientConfig =
       timeout?: number;
       fetch?: typeof fetch;
       acceptInt64?: boolean;
+      floatVectorEncoding?: 'array' | 'base64';
     };
 ```
 
@@ -53,6 +55,25 @@ const client = new HttpClient({
   timeout: 30_000,
   acceptInt64: true,
 });
+```
+
+### Float vector output
+
+On Milvus 3.0.7+, set `floatVectorEncoding: 'base64'` to receive `FLOAT_VECTOR` output fields as standard padded Base64 strings, including vectors inside StructArray rows. The default is numeric arrays. This option applies to returned fields in get, query, search, and hybrid search. Supply input vectors in their usual format.
+
+Each decoded coordinate occupies four little-endian bytes. For example, in Node.js:
+
+```typescript
+const http = new HttpClient({ endpoint, floatVectorEncoding: 'base64' });
+const { data } = await http.query({
+  collectionName: 'books',
+  filter: 'id == 1',
+  outputFields: ['embedding'],
+});
+const bytes = Buffer.from(data[0].embedding, 'base64');
+const embedding = Array.from({ length: bytes.length / 4 }, (_, i) =>
+  bytes.readFloatLE(i * 4)
+);
 ```
 
 ## Per-request options

@@ -110,6 +110,9 @@ export class HttpBaseClient {
       Authorization: this.authorization,
       Accept: 'application/json',
       ContentType: 'application/json',
+      ...(this.config.floatVectorEncoding !== undefined && {
+        'Accept-Type-Float-Vector-Encoding': this.config.floatVectorEncoding,
+      }),
       'Accept-Type-Allow-Int64':
         typeof this.config.acceptInt64 !== 'undefined'
           ? this.config.acceptInt64.toString()
