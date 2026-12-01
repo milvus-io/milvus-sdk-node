@@ -1,3 +1,4 @@
+import { readWriteCondition } from '../utils/WriteCondition';
 import {
   DataType,
   VectorDataTypes,
@@ -139,6 +140,8 @@ export class Data extends Collection {
   /**
    * Upsert data into Milvus. Use `field_ops` with `PATH_REPLACE` to replace
    * an existing Array, StructArray, or JSON value by path (Milvus 3.0.6+).
+   * Use write_condition for an integer version comparison (all proxies 3.0.7+).
+   * succ_index identifies the input rows that were written.
    */
   async upsert(data: UpsertReq): Promise<MutationResult> {
     return withTelemetryLogicalOperation(this.channelPool, 'Upsert', data, () =>
@@ -205,6 +208,7 @@ export class Data extends Collection {
     const fieldOps = upsert
       ? this.normalizeFieldOps((data as UpsertReq).field_ops)
       : [];
+    const writeCondition = readWriteCondition(data, 'grpc', upsert);
     const pathReplaceFields = new Set(
       fieldOps
         .filter(({ op }) => op === 'PATH_REPLACE')
@@ -329,7 +333,8 @@ export class Data extends Collection {
     // Track which fields are present in the original row data for partial updates
     const isPartialUpdate =
       ('partial_update' in data && data.partial_update === true) ||
-      fieldOps.length > 0;
+      fieldOps.length > 0 ||
+      writeCondition !== undefined;
     const originalRowKeys = new Set<string>();
 
     // Loop through each row and set the corresponding field values in the Map.
@@ -394,6 +399,7 @@ export class Data extends Collection {
     // The actual data we pass to Milvus gRPC.
     const params = {
       ...data,
+      ...(writeCondition && { write_condition: writeCondition }),
       num_rows: data.fields_data.length,
       schema_timestamp:
         collectionInfo.update_timestamp_str ||

@@ -14,6 +14,61 @@ describe(`HTTP Client test`, () => {
   const database = 'db';
   const timeout = 5000;
 
+  it.each([
+    ['insert', { writeCondition: { field: 'revision', op: 'gt' } }],
+    ['insert', { write_condition: { field: 'revision', op: 'gt' } }],
+    ['upsert', { write_condition: { field: 'revision', op: 'gt' } }],
+    ['upsert', { writeCondition: null }],
+    [
+      'upsert',
+      { writeCondition: { field: 'revision', op: 'gt', on_missing: 'skip' } },
+    ],
+    ['upsert', { writeCondition: { field: '', op: 'gt' } }],
+    ['upsert', { writeCondition: { field: 'revision', op: 'eq' } }],
+    [
+      'upsert',
+      { writeCondition: { field: 'revision', op: 'gt', onMissing: null } },
+    ],
+  ] as const)(
+    'rejects invalid REST %s condition %j before sending',
+    async (method, guard) => {
+      const client = new HttpClient({ baseURL });
+      const post = jest.spyOn(client, 'POST');
+      await expect(
+        client[method]({
+          collectionName: 'books',
+          data: [{ id: 1 }],
+          ...guard,
+        } as any)
+      ).rejects.toThrow(/writeCondition/);
+      expect(post).not.toHaveBeenCalled();
+    }
+  );
+
+  it('passes the REST write condition and original successful indexes through', async () => {
+    const client = new HttpClient({ baseURL });
+    const response = {
+      code: 0,
+      data: { upsertCount: 1, upsertIds: [2], succIndex: [1] },
+    };
+    const post = jest.spyOn(client, 'POST').mockResolvedValue(response);
+    const request = {
+      collectionName: 'books',
+      data: [
+        { id: 1, revision: 3 },
+        { id: 2, revision: 4 },
+      ],
+      writeCondition: { field: 'revision', op: 'gt', onMissing: 'skip' },
+    } as const;
+    const result = await client.upsert({ ...request, data: [...request.data] });
+    expect(post).toHaveBeenCalledWith(
+      '/vectordb/entities/upsert',
+      request,
+      undefined
+    );
+    expect(result).toEqual(response);
+  });
+
   it('should return the correct baseURL', () => {
     // Mock configuration object
     const config = {

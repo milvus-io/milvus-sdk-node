@@ -1,3 +1,4 @@
+import { readWriteCondition } from '../utils/WriteCondition';
 import { HTTP_ENTITY_PREFIX, HTTP_READ_OPERATIONS } from './readRoutes';
 import { HttpBaseClient } from '../HttpClient';
 import {
@@ -54,15 +55,18 @@ export function Vector<T extends Constructor<HttpBaseClient>>(Base: T) {
       data: HttpVectorInsertReq,
       options?: FetchOptions
     ): Promise<HttpVectorInsertResponse> {
+      readWriteCondition(data, 'rest', false);
       const url = `${this.vectorPrefix}/insert`;
       return await this.POST<HttpVectorInsertResponse>(url, data, options);
     }
 
-    /** Upsert rows, optionally updating individual field paths on Milvus 3.0.6+. */
+    /** Upsert rows with optional field paths (3.0.6+) or a writeCondition (3.0.7+).
+     * Conditional writes return original input indexes in data.succIndex. */
     async upsert(
       data: HttpVectorUpsertReq,
       options?: FetchOptions
     ): Promise<HttpVectorUpsertResponse> {
+      readWriteCondition(data, 'rest', true);
       const url = `${this.vectorPrefix}/upsert`;
       return await this.POST<HttpVectorUpsertResponse>(url, data, options);
     }

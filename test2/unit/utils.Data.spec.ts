@@ -761,6 +761,88 @@ describe('utils/Data', () => {
     properties: [],
   };
 
+  it.each([
+    ['gt', undefined, 'GT', 'INSERT_IF_MISSING'],
+    ['GT', 'insert', 'GT', 'INSERT_IF_MISSING'],
+    ['gte', 'skip', 'GTE', 'SKIP_IF_MISSING'],
+    ['GTE', 'error', 'GTE', 'ERROR_IF_MISSING'],
+  ])(
+    'serializes conditional upsert %s/%s as a partial write',
+    async (op, on_missing, wireOp, wirePolicy) => {
+      const schema = {
+        ...arrayPartialDescribeResponse,
+        schema: {
+          ...arrayPartialDescribeResponse.schema,
+          fields: [
+            ...arrayPartialDescribeResponse.schema.fields,
+            {
+              name: 'revision',
+              data_type: DataType.Int32,
+              element_type: DataType.None,
+            },
+          ],
+        },
+      };
+      const request = await captureUpsertParams(
+        schema,
+        [{ id: 1, revision: 2 }],
+        {
+          partial_update: false,
+          write_condition: { field: 'revision', op, on_missing },
+        }
+      );
+      const method = getGRPCService(
+        { serviceName: 'milvus.proto.milvus.MilvusService' },
+        LOADER_OPTIONS
+      ).service.Upsert;
+      const decoded = method.requestDeserialize(
+        method.requestSerialize(request)
+      );
+      expect(decoded.partial_update).toBe(true);
+      expect(decoded.write_condition).toEqual({
+        field: 'revision',
+        op: wireOp,
+        on_missing: wirePolicy,
+      });
+      expect(decoded.fields_data.map((field: any) => field.field_name)).toEqual(
+        ['id', 'revision']
+      );
+    }
+  );
+
+  it('rejects conditional insert and REST spelling on gRPC before calling the server', async () => {
+    const client = new MilvusClient({
+      address: 'localhost:19530',
+      __SKIP_CONNECT__: true,
+    });
+    const describe = jest.spyOn(client, 'describeCollection');
+    const rows = { collection_name: 'test', data: [{ id: 1 }] };
+    const condition = { field: 'revision', op: 'gt' };
+    await expect(
+      client.insert({ ...rows, write_condition: condition } as any)
+    ).rejects.toThrow('only supported for upsert');
+    await expect(
+      client.upsert({ ...rows, writeCondition: condition } as any)
+    ).rejects.toThrow('Use write_condition');
+    expect(describe).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { field: '', op: 'gt' },
+    { field: 'id', op: 'eq' },
+    { field: 'id', op: 'gt', on_missing: 'unknown' },
+    { field: 'id', op: 'gt', onMissing: 'skip' },
+  ])(
+    'rejects invalid gRPC write condition %o before dispatch',
+    async condition => {
+      await expect(
+        captureUpsertParams(arrayPartialDescribeResponse, [{ id: 1 }], {
+          write_condition: condition,
+        })
+      ).rejects.toThrow('write_condition');
+    }
+  );
+
   it('should pass field_ops through and auto-enable partial_update for upsert', async () => {
     const upsertParams = await captureUpsertParams(
       arrayPartialDescribeResponse,

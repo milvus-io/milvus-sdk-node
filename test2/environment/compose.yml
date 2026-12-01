@@ -14,7 +14,7 @@ services:
       timeout: 3s
       retries: 30
   standalone:
-    image: milvusdb/milvus:${MILVUS_VERSION:-v3.0.6}
+    image: milvusdb/milvus:${MILVUS_VERSION:-v3.0.7}
     command: [milvus, run, standalone]
     security_opt:
       - seccomp:unconfined

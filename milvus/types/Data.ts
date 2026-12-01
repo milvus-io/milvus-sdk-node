@@ -56,7 +56,8 @@ export interface GetMetricsResponse extends resStatusResponse {
 }
 
 export interface MutationResult extends resStatusResponse {
-  succ_index: Number[];
+  /** For a conditional upsert, zero-based input indexes aligned with the returned IDs. */
+  succ_index: number[];
   err_index: Number[];
   acknowledged: boolean;
   insert_cnt: string;

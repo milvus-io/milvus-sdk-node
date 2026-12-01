@@ -5,7 +5,11 @@ import type {
   RefreshExternalCollectionState,
   RestoreSnapshotState,
 } from './Collection';
-import type { FieldPartialUpdateOpName } from './Insert';
+import type {
+  FieldPartialUpdateOpName,
+  WriteConditionOp,
+  MissingRowPolicy,
+} from './Insert';
 import type { KeyValuePair } from './Common';
 import type { SegmentLevel } from '../const';
 import type { SparseVectorCSR, SparseVectorDic } from './DataTypes';
@@ -343,6 +347,12 @@ export interface HttpVectorInsertReq extends HttpBaseReq {
 
 export interface HttpVectorUpsertReq extends HttpVectorInsertReq {
   partitionName?: string;
+  /** Compare an integer version field. Requires Milvus 3.0.7+ on every proxy. */
+  writeCondition?: {
+    field: string;
+    op: WriteConditionOp;
+    onMissing?: MissingRowPolicy;
+  };
   partialUpdate?: boolean;
   fieldOps?: {
     fieldName: string;
@@ -363,7 +373,9 @@ export interface HttpVectorInsertResponse
 export interface HttpVectorUpsertResponse
   extends HttpBaseResponse<{
     upsertCount: number;
-    upsertIds: number | string[];
+    upsertIds: number[] | string[];
+    /** Zero-based indexes of written input rows for conditional upserts. */
+    succIndex?: number[];
   }> {}
 
 // get vector request

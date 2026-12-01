@@ -183,6 +183,22 @@ await client.upsert({
 });
 ```
 
+### Conditional upsert
+
+Use a business version to prevent older events from overwriting newer rows. Every serving Proxy must run Milvus 3.0.7 or later. Older proxies can ignore the condition and apply the write unconditionally.
+
+```typescript
+const result = await client.upsert({
+  collection_name: 'products',
+  data: [{ id: 42, revision: 12, stock: 8 }],
+  write_condition: { field: 'revision', op: 'gt', on_missing: 'skip' },
+});
+```
+
+Each input row supplies a distinct primary key and a version in an ordinary Int8, Int16, Int32 or Int64 column. Use `gt` for strictly newer versions or `gte` to also accept equal versions. A condition implies a partial update, so existing rows keep omitted columns. For a missing primary key, `insert` (default) applies the collection's normal insertion rules, `skip` ignores that row, and `error` rejects the write. Use `skip` if deleted or TTL-expired rows must stay absent. A stored null version accepts an incoming integer. An incoming null uses the field default if present and otherwise fails validation. The version field permits only `REPLACE`. With `gte`, this restriction applies to every field.
+
+On success, `succ_index` contains the zero-based input indexes of the written rows in the same order as the returned IDs. An all-skipped batch succeeds with a zero count and empty indexes. With the HTTP client, use `writeCondition: { field: 'revision', op: 'gt', onMissing: 'skip' }` and read `data.succIndex`. After an execution error (code 112) or a lost response, writes may already have committed.
+
 ### Partial Update
 
 Update only specific fields:

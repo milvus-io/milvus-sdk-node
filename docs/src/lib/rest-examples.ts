@@ -50,6 +50,8 @@ const notes: Record<string, string> = {
   partitionName: 'Name of the partition.',
   id: 'Primary key or array of primary keys, matching the collection schema.',
   data: 'Array of entity objects keyed by field name.',
+  writeCondition:
+    'Compare an integer version field using gt or gte. onMissing accepts insert (default), skip or error. Requires Milvus 3.0.7+ on every proxy.',
   partialUpdate: 'Update only the provided fields of existing entities.',
   fieldOps:
     'Per-field operations for a partial upsert, such as appending array elements.',
@@ -129,7 +131,7 @@ export function fieldNotes(route: string, name: string): string | undefined {
     return;
   if (
     route === '/entities/insert' &&
-    ['partialUpdate', 'fieldOps'].includes(name)
+    ['partialUpdate', 'fieldOps', 'writeCondition'].includes(name)
   )
     return;
   if (
