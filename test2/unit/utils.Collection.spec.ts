@@ -198,7 +198,11 @@ describe('collection schema alteration', () => {
 
     it.each([
       { data_type: DataType.Int64 },
-      { data_type: 'VarChar' as const, max_length: 64 },
+      {
+        data_type: 'VarChar' as const,
+        max_length: 64,
+        external_field: 'source_items[extra]',
+      },
       { data_type: DataType.FloatVector, dim: 8 },
       {
         data_type: 'Array' as const,
@@ -247,6 +251,9 @@ describe('collection schema alteration', () => {
         nullable: false,
         element_nullable: true,
       });
+      if ('external_field' in definition) {
+        expect(schema.external_field).toBe(definition.external_field);
+      }
       if (definition.data_type === 'Array') {
         expect(schema.type_params).toEqual([]);
         expect(schema.type_schema).toMatchObject({
@@ -454,77 +461,80 @@ describe('collection schema alteration', () => {
       expect(cache.has(cacheKey())).toBe(false);
     });
 
-    it('sends type_schema for Array sub-fields of an added StructArray field', async () => {
-      const { client, rpcClient } = createTestClient();
-      (rpcClient as any).AddCollectionStructField = jest.fn(
-        respondWith(successStatus)
-      );
+    it.each([undefined, 'raw_posts'])(
+      'encodes an added StructArray with parent mapping %s',
+      async externalField => {
+        const { client, rpcClient } = createTestClient();
+        (rpcClient as any).AddCollectionStructField = jest.fn(
+          respondWith(successStatus)
+        );
 
-      const result = await client.addCollectionField({
-        collection_name: COLLECTION_NAME,
-        field: {
-          name: 'posts',
-          external_field: 'raw_posts',
-          data_type: DataType.Array,
-          element_type: DataType.Struct,
-          max_capacity: 5,
-          nullable: true,
-          fields: [
-            {
-              name: 'post_id',
-              data_type: DataType.VarChar,
-              max_length: 16,
-              nullable: true,
-            },
-            {
-              name: 'tags',
-              data_type: DataType.Array,
-              element_type: DataType.VarChar,
-              max_capacity: 4,
-              max_length: 16,
-              nullable: true,
-            },
-          ],
-        },
-      });
-
-      expect(result).toEqual(successStatus);
-      const request = (rpcClient as any).AddCollectionStructField.mock
-        .calls[0][0];
-      const method = getGRPCService(
-        { serviceName: 'milvus.proto.milvus.MilvusService' },
-        LOADER_OPTIONS
-      ).service.AddCollectionStructField;
-      expect(
-        method.requestDeserialize(method.requestSerialize(request))
-          .struct_array_field_schema.external_field
-      ).toBe('raw_posts');
-      const [postId, tags] = request.struct_array_field_schema.fields;
-      expect(postId.type_schema).toBeUndefined();
-      expect(postId.element_nullable).toBe(true);
-      expect(tags).toEqual(
-        expect.objectContaining({
-          name: 'tags',
-          data_type: DataType.Array,
-          element_type: DataType.Array,
-          nullable: true,
-          element_nullable: true,
-          type_schema: {
+        const result = await client.addCollectionField({
+          collection_name: COLLECTION_NAME,
+          field: {
+            name: 'posts',
+            external_field: externalField,
+            data_type: DataType.Array,
+            element_type: DataType.Struct,
+            max_capacity: 5,
             nullable: true,
-            type_params: [{ key: 'max_capacity', value: '5' }],
-            array_element: {
+            fields: [
+              {
+                name: 'post_id',
+                data_type: DataType.VarChar,
+                max_length: 16,
+                nullable: true,
+              },
+              {
+                name: 'tags',
+                data_type: DataType.Array,
+                element_type: DataType.VarChar,
+                max_capacity: 4,
+                max_length: 16,
+                nullable: true,
+              },
+            ],
+          },
+        });
+
+        expect(result).toEqual(successStatus);
+        const request = (rpcClient as any).AddCollectionStructField.mock
+          .calls[0][0];
+        const method = getGRPCService(
+          { serviceName: 'milvus.proto.milvus.MilvusService' },
+          LOADER_OPTIONS
+        ).service.AddCollectionStructField;
+        expect(
+          method.requestDeserialize(method.requestSerialize(request))
+            .struct_array_field_schema.external_field
+        ).toBe(externalField ?? '');
+        const [postId, tags] = request.struct_array_field_schema.fields;
+        expect(postId.type_schema).toBeUndefined();
+        expect(postId.element_nullable).toBe(true);
+        expect(tags).toEqual(
+          expect.objectContaining({
+            name: 'tags',
+            data_type: DataType.Array,
+            element_type: DataType.Array,
+            nullable: true,
+            element_nullable: true,
+            type_schema: {
               nullable: true,
-              type_params: [{ key: 'max_capacity', value: '4' }],
+              type_params: [{ key: 'max_capacity', value: '5' }],
               array_element: {
-                nullable: false,
-                leaf_type: DataType.VarChar,
-                type_params: [{ key: 'max_length', value: '16' }],
+                nullable: true,
+                type_params: [{ key: 'max_capacity', value: '4' }],
+                array_element: {
+                  nullable: false,
+                  leaf_type: DataType.VarChar,
+                  type_params: [{ key: 'max_length', value: '16' }],
+                },
               },
             },
-          },
-        })
-      );
-    });
+          })
+        );
+      }
+    );
 
     it('falls back to AddCollectionField when alter schema rejects an external collection', async () => {
       const { client, rpcClient } = createTestClient();

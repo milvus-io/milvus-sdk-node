@@ -13,7 +13,7 @@ import {
   RefreshExternalCollectionState,
   sleep,
 } from '../../milvus';
-import { GENERATE_NAME, IP } from '../fixtures';
+import { ENDPOINT, GENERATE_NAME, IP } from '../fixtures';
 import { TestS3Client } from '../fixtures/s3';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -21,12 +21,16 @@ import * as path from 'path';
 
 jest.setTimeout(180000);
 
-const milvusClient = createClient({
-  address: IP,
+const credentials = {
   username: process.env.MILVUS_USERNAME || 'root',
   password: process.env.MILVUS_PASSWORD || 'Milvus',
+};
+const milvusClient = createClient({
+  address: IP,
+  ...credentials,
   logLevel: 'info',
 });
+const http = new HttpClient({ endpoint: ENDPOINT, ...credentials });
 
 const DEFAULT_EXTERNAL_SOURCE = 's3://test-bucket/data/';
 const DEFAULT_EXTERNAL_SPEC = JSON.stringify({
@@ -177,7 +181,6 @@ describe('External Collection API', () => {
     async transport => {
       const collection_name = GENERATE_NAME('external_struct');
       const base = { collection_name };
-      const http = new HttpClient({ endpoint: `http://${IP}` });
       const prefix = `node-sdk-external/${collection_name}`;
       const object = `${prefix}/records.parquet`;
       const source = `s3://${MILVUS_MINIO_ADDRESS}/${MINIO_BUCKET}/${prefix}/`;
@@ -216,8 +219,8 @@ describe('External Collection API', () => {
                 ...parents.map(([name, external_field]) => ({
                   name,
                   external_field,
-                  data_type: DataType.Array,
-                  element_type: DataType.Struct,
+                  data_type: 'Array' as const,
+                  element_type: 'Struct' as const,
                   nullable: true,
                   max_capacity: 4,
                   fields: [{ name: 'score', data_type: DataType.Int32 }],
@@ -520,11 +523,6 @@ describe('External Collection API', () => {
     });
 
     it('refreshes MinIO data over REST and round-trips the refresh job ID', async () => {
-      const http = new HttpClient({
-        endpoint: `http://${IP}`,
-        username: process.env.MILVUS_USERNAME || 'root',
-        password: process.env.MILVUS_PASSWORD || 'Milvus',
-      });
       const refresh = await http.refreshExternalCollection({
         collectionName: functionCollection,
       });

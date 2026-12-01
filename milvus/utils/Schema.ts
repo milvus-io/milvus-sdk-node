@@ -508,8 +508,9 @@ export const formatCollectionSchema = (
   >(
     (acc, field) => {
       if (
-        field.data_type === DataType.Array &&
-        field.element_type === DataType.Struct
+        convertToDataType(field.data_type) === DataType.Array &&
+        (field.element_type === DataType.Struct ||
+          field.element_type === 'Struct')
       ) {
         acc[0].push(field);
       } else {

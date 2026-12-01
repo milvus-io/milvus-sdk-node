@@ -447,10 +447,16 @@ describe('utils/Schema', () => {
         {
           name: 'profile',
           external_field: 'raw_profile',
-          data_type: DataType.Array,
-          element_type: DataType.Struct,
+          data_type: 'Array',
+          element_type: 'Struct',
           max_capacity: 4,
-          fields: [{ name: 'score', data_type: DataType.Int32 }],
+          fields: [
+            {
+              name: 'score',
+              data_type: DataType.Int32,
+              external_field: 'raw_profile[score]',
+            },
+          ],
         },
       ],
     } as CreateCollectionReq;
@@ -480,7 +486,7 @@ describe('utils/Schema', () => {
     expect(decoded.structArrayFields[0]).toMatchObject({
       name: 'profile',
       externalField: 'raw_profile',
-      fields: [{ name: 'score' }],
+      fields: [{ name: 'score', externalField: 'raw_profile[score]' }],
     });
     expect(decoded.fields[0]).toHaveProperty('externalField', 'row_id');
   });
@@ -773,12 +779,14 @@ describe('utils/Schema', () => {
         functions: [],
         struct_array_fields: [
           {
+            external_field: 'raw_struct',
             fields: [
               {
                 type_params: [{ key: 'max_capacity', value: '2' }],
                 index_params: [],
                 fieldID: '105',
                 name: 'int32_of_struct0',
+                external_field: 'raw_struct[int32_of_struct0]',
                 is_primary_key: false,
                 description: 'int32 field',
                 data_type: 'Array',
@@ -928,6 +936,10 @@ describe('utils/Schema', () => {
 
     // Test nested field processing in struct
     const structField = formatted.schema.fields[4];
+    expect(structField.external_field).toBe('raw_struct');
+    expect(structField.fields![0].external_field).toBe(
+      'raw_struct[int32_of_struct0]'
+    );
     expect(structField.fields).toBeDefined();
     expect(structField.fields).toHaveLength(2);
     expect(structField.fields![0]).toHaveProperty('dataType', 4); // Int32
