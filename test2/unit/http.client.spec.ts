@@ -93,6 +93,36 @@ describe(`HTTP Client test`, () => {
     );
   });
 
+  it.each(['array', 'base64'] as const)(
+    'requests %s float vector output',
+    floatVectorEncoding => {
+      const client = new HttpClient({ baseURL, floatVectorEncoding });
+      expect(client.headers['Accept-Type-Float-Vector-Encoding']).toBe(
+        floatVectorEncoding
+      );
+    }
+  );
+
+  it('omits the encoding header when explicitly unset', () => {
+    const client = new HttpClient({ baseURL, floatVectorEncoding: undefined });
+    expect(client.headers).not.toHaveProperty(
+      'Accept-Type-Float-Vector-Encoding'
+    );
+  });
+
+  it.each([null, '', 'BASE64'])(
+    'rejects invalid encoding %p before sending',
+    value => {
+      const client = new HttpClient({
+        baseURL,
+        floatVectorEncoding: value as 'base64',
+      });
+      expect(() => client.headers).toThrow(
+        "floatVectorEncoding must be 'array' or 'base64'"
+      );
+    }
+  );
+
   it('should return the correct authorization header', () => {
     // Mock configuration object
     const config = {

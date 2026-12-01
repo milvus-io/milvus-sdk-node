@@ -1,14 +1,15 @@
 import { createClient } from '../support/client';
-import { expectSuccess } from '../support/assertions';
+import { expectHttpSuccess, expectSuccess } from '../support/assertions';
 import {
   DataType,
   ErrorCode,
   findKeyValue,
+  HttpClient,
   IndexType,
   MetricType,
   MilvusClient,
 } from '../../milvus';
-import { GENERATE_NAME, IP } from '../fixtures';
+import { ENDPOINT, GENERATE_NAME, IP } from '../fixtures';
 
 jest.setTimeout(180000);
 
@@ -350,6 +351,102 @@ describe('StructArray advanced integration', () => {
       .catch(() => undefined);
     await client.dropDatabase({ db_name: DB_NAME }).catch(() => undefined);
   });
+
+  it.each([undefined, 'array', 'base64'] as const)(
+    'returns top-level and StructArray float vectors with REST encoding %s',
+    async floatVectorEncoding => {
+      const http = new HttpClient({
+        endpoint: ENDPOINT,
+        database: DB_NAME,
+        floatVectorEncoding,
+        username: process.env.MILVUS_USERNAME || 'root',
+        password: process.env.MILVUS_PASSWORD || 'Milvus',
+      });
+      const collection = {
+        collectionName: COLLECTION_NAME,
+        outputFields: ['normal_vector', 'image_features'],
+      };
+      const filter = 'id == 2';
+      const search = {
+        filter,
+        data: [vectorFor(33)],
+        annsField: 'normal_vector',
+        limit: 1,
+      };
+      const responses = [
+        await http.get({ ...collection, id: 2 }),
+        await http.query({ ...collection, filter }),
+        await http.search({ ...collection, ...search }),
+        await http.hybridSearch({
+          ...collection,
+          search: [search],
+          rerank: { strategy: 'rrf', params: { k: 60 } },
+          limit: 1,
+        }),
+      ];
+      const batch = await http.search({
+        ...collection,
+        ...search,
+        data: [vectorFor(33), vectorFor(33)],
+      });
+      expectHttpSuccess(batch);
+      expect(batch.data).toEqual([responses[2].data, responses[2].data]);
+
+      const profiles = await http.get({
+        collectionName: COLLECTION_NAME,
+        id: [1, BACKGROUND_ROWS + 2, BACKGROUND_ROWS + 3],
+        outputFields: ['id', 'profile'],
+      });
+      expectHttpSuccess(profiles);
+      const byId = new Map(
+        profiles.data.map(row => [Number(row.id), row.profile])
+      );
+      expect(byId.get(BACKGROUND_ROWS + 2)).toBeNull();
+      expect(byId.get(BACKGROUND_ROWS + 3)).toEqual([]);
+      const embeddings = byId
+        .get(1)
+        .map((child: { embedding: unknown }) => child.embedding);
+      const expectedVectors = [unitVector(0), vectorFor(5), vectorFor(10)];
+      if (floatVectorEncoding === 'base64') {
+        expect(embeddings).toEqual(
+          expectedVectors.map(vector => {
+            const bytes = Buffer.alloc(vector.length * 4);
+            vector.forEach((value, i) => bytes.writeFloatLE(value, i * 4));
+            return bytes.toString('base64');
+          })
+        );
+      } else {
+        expect(
+          embeddings.map((vector: number[]) => vector.map(Math.fround))
+        ).toEqual(expectedVectors.map(vector => vector.map(Math.fround)));
+      }
+
+      for (const response of responses) {
+        expectHttpSuccess(response);
+        expect(response.data).toHaveLength(1);
+        const row = response.data[0] as Record<string, any>;
+        expect(row.image_features).toHaveLength(1);
+        expect(row.image_features[0].label).toBe('image-2');
+        for (const [value, expected] of [
+          [row.normal_vector, vectorFor(33)],
+          [row.image_features[0].embedding, vectorFor(2)],
+        ] as const) {
+          if (floatVectorEncoding === 'base64') {
+            expect(typeof value).toBe('string');
+            const bytes = Buffer.from(value, 'base64');
+            expect(bytes.length).toBe(DIM * 4);
+            expect(bytes.toString('base64')).toBe(value);
+            expect(
+              Array.from({ length: DIM }, (_, i) => bytes.readFloatLE(i * 4))
+            ).toEqual(expected.map(Math.fround));
+          } else {
+            expect(Array.isArray(value)).toBe(true);
+            expect(value.map(Math.fround)).toEqual(expected.map(Math.fround));
+          }
+        }
+      }
+    }
+  );
 
   it('supports duplicate child names, nullable rows, and dynamic StructArray fields', async () => {
     const describe = await client.describeCollection({
