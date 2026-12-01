@@ -525,21 +525,29 @@ describe('Function API testing', () => {
     });
   });
 
-  it('propagates an unknown conditional upsert outcome without replaying on a second cluster', async () => {
-    const error = Object.assign(new Error('unavailable'), { code: 14 });
-    client.Upsert = jest.fn((_params, _options, callback) => callback(error));
-    const failover = jest.fn();
-    setPoolFailoverHandler(pool, failover);
-    await expect(
-      promisify(
-        pool,
-        'Upsert',
-        { write_condition: { field: 'revision', op: 'GT' } },
-        1000
-      )
-    ).rejects.toBe(error);
-    expect(failover).not.toHaveBeenCalled();
-  });
+  it.each([true, false])(
+    'preserves an unknown upsert outcome when failover succeeds=%s',
+    async recovered => {
+      const error = Object.assign(new Error('unavailable'), { code: 14 });
+      client.Upsert = jest.fn((_params, _options, callback) => callback(error));
+      const replacement = { acquire: jest.fn() };
+      const failover = recovered
+        ? jest.fn().mockResolvedValue(replacement)
+        : jest.fn().mockRejectedValue(new Error('refresh failed'));
+      setPoolFailoverHandler(pool, failover);
+      await expect(
+        promisify(
+          pool,
+          'Upsert',
+          { write_condition: { field: 'revision', op: 'GT' } },
+          1000
+        )
+      ).rejects.toBe(error);
+      expect(failover).toHaveBeenCalledWith(error);
+      expect(replacement.acquire).not.toHaveBeenCalled();
+      expect(client.Upsert).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('preserves the ordinary upsert error when failover finds no replacement pool', async () => {
     const error = Object.assign(new Error('primary unavailable'), { code: 14 });

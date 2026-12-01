@@ -1,3 +1,4 @@
+import { readWriteCondition } from '../utils/WriteCondition';
 import {
   DataType,
   VectorDataTypes,
@@ -15,7 +16,6 @@ import {
   BatchUpdateManifestReq,
   InsertReq,
   UpsertReq,
-  WriteCondition,
   LoadBalanceReq,
   ImportReq,
   ListImportTasksReq,
@@ -208,9 +208,7 @@ export class Data extends Collection {
     const fieldOps = upsert
       ? this.normalizeFieldOps((data as UpsertReq).field_ops)
       : [];
-    const writeCondition = upsert
-      ? this.normalizeWriteCondition((data as UpsertReq).write_condition)
-      : undefined;
+    const writeCondition = readWriteCondition(data, 'grpc', upsert);
     const pathReplaceFields = new Set(
       fieldOps
         .filter(({ op }) => op === 'PATH_REPLACE')
@@ -686,32 +684,6 @@ export class Data extends Collection {
     }
 
     return promise;
-  }
-
-  private normalizeWriteCondition(condition?: WriteCondition) {
-    if (condition === undefined) return undefined;
-    if (
-      typeof condition?.field !== 'string' ||
-      !condition.field ||
-      Object.keys(condition).some(
-        key => !['field', 'op', 'on_missing'].includes(key)
-      )
-    ) {
-      throw new Error(
-        'write_condition requires a field, op and optional on_missing'
-      );
-    }
-    const op = typeof condition.op === 'string' && condition.op.toUpperCase();
-    if (op !== 'GT' && op !== 'GTE')
-      throw new Error('write_condition.op must be gt or gte');
-    const { on_missing = 'insert' } = condition;
-    const missing = typeof on_missing === 'string' && on_missing.toUpperCase();
-    if (!missing || !['INSERT', 'SKIP', 'ERROR'].includes(missing)) {
-      throw new Error(
-        'write_condition.on_missing must be insert, skip or error'
-      );
-    }
-    return { field: condition.field, op, on_missing: missing + '_IF_MISSING' };
   }
 
   private normalizeFieldOps(fieldOps?: FieldPartialUpdateOp[]) {

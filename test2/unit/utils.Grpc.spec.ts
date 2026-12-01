@@ -74,7 +74,11 @@ describe(`utils/grpc`, () => {
     return { nextCall, retryListener };
   };
 
-  it.each([grpcStatus.UNAVAILABLE, grpcStatus.UNIMPLEMENTED])(
+  it.each([
+    grpcStatus.UNAVAILABLE,
+    grpcStatus.UNIMPLEMENTED,
+    grpcStatus.INTERNAL,
+  ])(
     'propagates conditional upsert transport status %i without replay',
     code => {
       const { nextCall, retryListener } = createRetryCall('Upsert', {
@@ -87,6 +91,28 @@ describe(`utils/grpc`, () => {
       expect(nextCall).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('retains the ordinary upsert transport retry', () => {
+    jest.useFakeTimers();
+    try {
+      const request = { collection_name: 'books' };
+      const { nextCall, retryListener } = createRetryCall('Upsert', request, 1);
+      retryListener.onReceiveStatus(
+        {
+          code: grpcStatus.UNAVAILABLE,
+          details: 'unavailable',
+          metadata: new Metadata(),
+        },
+        jest.fn()
+      );
+      jest.runOnlyPendingTimers();
+      expect(nextCall.mock.results[1].value.sendMessage).toHaveBeenCalledWith(
+        request
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it.each([
     'CreateCredential',

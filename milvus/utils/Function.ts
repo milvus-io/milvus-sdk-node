@@ -289,11 +289,10 @@ export async function promisify(
         FAILOVER_HANDLER_KEY
       ];
 
-      if (
-        !handler ||
-        !isUnavailableError(error) ||
-        (target === 'Upsert' && params?.write_condition)
-      ) {
+      if (!handler || !isUnavailableError(error)) throw error;
+      if (target === 'Upsert' && params?.write_condition) {
+        // Refresh the pool for future requests. This write may have committed.
+        await handler(error).catch(() => null);
         throw error;
       }
 
