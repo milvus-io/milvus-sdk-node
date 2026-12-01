@@ -525,6 +525,22 @@ describe('Function API testing', () => {
     });
   });
 
+  it('propagates an unknown conditional upsert outcome without replaying on a second cluster', async () => {
+    const error = Object.assign(new Error('unavailable'), { code: 14 });
+    client.Upsert = jest.fn((_params, _options, callback) => callback(error));
+    const failover = jest.fn();
+    setPoolFailoverHandler(pool, failover);
+    await expect(
+      promisify(
+        pool,
+        'Upsert',
+        { write_condition: { field: 'revision', op: 'GT' } },
+        1000
+      )
+    ).rejects.toBe(error);
+    expect(failover).not.toHaveBeenCalled();
+  });
+
   it('records one telemetry outcome across global failover', async () => {
     const unavailable = Object.assign(new Error('unavailable'), {
       code: 14,

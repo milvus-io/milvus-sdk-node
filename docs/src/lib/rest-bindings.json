@@ -1,5 +1,5 @@
 {
-  "milvusVersion": "v3.0.6",
+  "milvusVersion": "v3.0.7",
   "routes": {
     "/collections/list": "DatabaseReq",
     "/collections/has": "CollectionNameReq",
@@ -385,6 +385,7 @@
     },
     "CollectionDataReq": {
       "properties": {
+        "writeCondition": "object",
         "dbName": "string",
         "collectionName": "string",
         "partitionName": "string",

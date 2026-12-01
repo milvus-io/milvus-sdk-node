@@ -74,6 +74,20 @@ describe(`utils/grpc`, () => {
     return { nextCall, retryListener };
   };
 
+  it.each([grpcStatus.UNAVAILABLE, grpcStatus.UNIMPLEMENTED])(
+    'propagates conditional upsert transport status %i without replay',
+    code => {
+      const { nextCall, retryListener } = createRetryCall('Upsert', {
+        write_condition: { field: 'revision', op: 'GT' },
+      });
+      const status = { code, details: 'call failed', metadata: new Metadata() };
+      const done = jest.fn();
+      retryListener.onReceiveStatus(status, done);
+      expect(done).toHaveBeenCalledWith(expect.objectContaining({ code }));
+      expect(nextCall).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it.each([
     'CreateCredential',
     'UpdateCredential',

@@ -167,12 +167,18 @@ export const getRetryInterceptor = ({
               savedStatusNext = next;
             }
 
+            // The server may already have committed a conditional mutation when
+            // its reply is lost. Replaying it can change both the rows and indexes.
+            const conditionalUpsert =
+              methodName === 'Upsert' && !!savedSendMessage?.write_condition;
+
             // Keep the existing compatibility behavior for older RPCs, but
             // let AlterCollectionSchema observe UNIMPLEMENTED so add field can
             // fall back to the legacy AddCollectionField RPC. An unsupported
             // wire encoding rejects the call before the server runs the method.
             if (
               status.code === grpcStatus.UNIMPLEMENTED &&
+              !conditionalUpsert &&
               methodName !== 'AlterCollectionSchema' &&
               methodName !== 'ClientHeartbeat' &&
               !/grpc-encoding/i.test(status.details)
@@ -183,8 +189,9 @@ export const getRetryInterceptor = ({
 
             // check message if need retry
             const needRetry =
-              isInvalidMessage(savedReceiveMessage, []) ||
-              !isInIgnoreRetryCodes(status.code);
+              !conditionalUpsert &&
+              (isInvalidMessage(savedReceiveMessage, []) ||
+                !isInIgnoreRetryCodes(status.code));
 
             // check
             if (needRetry && retryCount < maxRetries) {

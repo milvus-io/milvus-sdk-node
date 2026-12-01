@@ -87,7 +87,21 @@ export interface FieldPartialUpdateOp {
   path?: string;
 }
 
+export type WriteConditionOp = 'gt' | 'gte' | 'GT' | 'GTE';
+export type MissingRowPolicy =
+  'insert' | 'skip' | 'error' | 'INSERT' | 'SKIP' | 'ERROR';
+
+/** Compare the incoming integer field against its stored value on Milvus 3.0.7+. */
+export interface WriteCondition {
+  field: string;
+  op: WriteConditionOp;
+  /** Missing primary keys are inserted by default. */
+  on_missing?: MissingRowPolicy;
+}
+
 export type UpsertReq = (DataInsertReq | FieldsDataInsertReq) & {
+  /** Implies partial_update. All serving proxies must support conditional writes. */
+  write_condition?: WriteCondition;
   partial_update?: boolean;
   field_ops?: FieldPartialUpdateOp[];
 };

@@ -289,7 +289,11 @@ export async function promisify(
         FAILOVER_HANDLER_KEY
       ];
 
-      if (!handler || !isUnavailableError(error)) {
+      if (
+        !handler ||
+        !isUnavailableError(error) ||
+        (target === 'Upsert' && params?.write_condition)
+      ) {
         throw error;
       }
 

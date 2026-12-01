@@ -15,6 +15,7 @@ import {
   BatchUpdateManifestReq,
   InsertReq,
   UpsertReq,
+  WriteCondition,
   LoadBalanceReq,
   ImportReq,
   ListImportTasksReq,
@@ -139,6 +140,8 @@ export class Data extends Collection {
   /**
    * Upsert data into Milvus. Use `field_ops` with `PATH_REPLACE` to replace
    * an existing Array, StructArray, or JSON value by path (Milvus 3.0.6+).
+   * Use write_condition for an integer version comparison (all proxies 3.0.7+).
+   * succ_index identifies the input rows that were written.
    */
   async upsert(data: UpsertReq): Promise<MutationResult> {
     return withTelemetryLogicalOperation(this.channelPool, 'Upsert', data, () =>
@@ -205,6 +208,9 @@ export class Data extends Collection {
     const fieldOps = upsert
       ? this.normalizeFieldOps((data as UpsertReq).field_ops)
       : [];
+    const writeCondition = upsert
+      ? this.normalizeWriteCondition((data as UpsertReq).write_condition)
+      : undefined;
     const pathReplaceFields = new Set(
       fieldOps
         .filter(({ op }) => op === 'PATH_REPLACE')
@@ -329,7 +335,8 @@ export class Data extends Collection {
     // Track which fields are present in the original row data for partial updates
     const isPartialUpdate =
       ('partial_update' in data && data.partial_update === true) ||
-      fieldOps.length > 0;
+      fieldOps.length > 0 ||
+      writeCondition !== undefined;
     const originalRowKeys = new Set<string>();
 
     // Loop through each row and set the corresponding field values in the Map.
@@ -394,6 +401,7 @@ export class Data extends Collection {
     // The actual data we pass to Milvus gRPC.
     const params = {
       ...data,
+      ...(writeCondition && { write_condition: writeCondition }),
       num_rows: data.fields_data.length,
       schema_timestamp:
         collectionInfo.update_timestamp_str ||
@@ -678,6 +686,32 @@ export class Data extends Collection {
     }
 
     return promise;
+  }
+
+  private normalizeWriteCondition(condition?: WriteCondition) {
+    if (condition === undefined) return undefined;
+    if (
+      typeof condition?.field !== 'string' ||
+      !condition.field ||
+      Object.keys(condition).some(
+        key => !['field', 'op', 'on_missing'].includes(key)
+      )
+    ) {
+      throw new Error(
+        'write_condition requires a field, op and optional on_missing'
+      );
+    }
+    const op = typeof condition.op === 'string' && condition.op.toUpperCase();
+    if (op !== 'GT' && op !== 'GTE')
+      throw new Error('write_condition.op must be gt or gte');
+    const { on_missing = 'insert' } = condition;
+    const missing = typeof on_missing === 'string' && on_missing.toUpperCase();
+    if (!missing || !['INSERT', 'SKIP', 'ERROR'].includes(missing)) {
+      throw new Error(
+        'write_condition.on_missing must be insert, skip or error'
+      );
+    }
+    return { field: condition.field, op, on_missing: missing + '_IF_MISSING' };
   }
 
   private normalizeFieldOps(fieldOps?: FieldPartialUpdateOp[]) {

@@ -761,6 +761,22 @@ describe('utils/Data', () => {
     properties: [],
   };
 
+  it.each([
+    { field: '', op: 'gt' },
+    { field: 'id', op: 'eq' },
+    { field: 'id', op: 'gt', on_missing: 'unknown' },
+    { field: 'id', op: 'gt', onMissing: 'skip' },
+  ])(
+    'rejects invalid gRPC write condition %o before dispatch',
+    async condition => {
+      await expect(
+        captureUpsertParams(arrayPartialDescribeResponse, [{ id: 1 }], {
+          write_condition: condition,
+        })
+      ).rejects.toThrow('write_condition');
+    }
+  );
+
   it('should pass field_ops through and auto-enable partial_update for upsert', async () => {
     const upsertParams = await captureUpsertParams(
       arrayPartialDescribeResponse,

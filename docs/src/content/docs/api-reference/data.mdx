@@ -67,6 +67,7 @@ upsert(data: UpsertReq): Promise<MutationResult>
 In addition to `InsertReq` fields, `UpsertReq` accepts:
 
 - `partial_update?`: Update only provided fields.
+- `write_condition?`: Compare the incoming and stored integer versions. See [Conditional upsert](/milvus-sdk-node/operations/data-operations-insert/#conditional-upsert) for the condition and result fields. <span className="version-tag">Milvus 3.0.7</span>
 - `field_ops?`: Per-field partial update operations. Providing `field_ops` automatically enables partial update behavior. <span className="version-tag">Milvus 3.0</span>
 
 ```typescript
