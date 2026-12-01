@@ -437,6 +437,7 @@ export const formatStructArrayFieldSchema = (
     name: field.name,
     description: field.description,
     nullable: field.nullable === true,
+    ...(field.external_field && { externalField: field.external_field }),
     typeParams: parseToKeyValue(structTypeParams),
     fields: field.fields!.map(f =>
       formatStructArraySubFieldSchema(

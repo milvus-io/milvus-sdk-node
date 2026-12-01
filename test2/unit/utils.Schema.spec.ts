@@ -444,10 +444,23 @@ describe('utils/Schema', () => {
           data_type: DataType.Int64,
           external_field: 'row_id',
         },
+        {
+          name: 'profile',
+          external_field: 'raw_profile',
+          data_type: DataType.Array,
+          element_type: DataType.Struct,
+          max_capacity: 4,
+          fields: [{ name: 'score', data_type: DataType.Int32 }],
+        },
       ],
     } as CreateCollectionReq;
 
-    const payload = formatCollectionSchema(data, { fieldSchemaType });
+    const payload = formatCollectionSchema(data, {
+      fieldSchemaType,
+      structArrayFieldSchemaType: schemaProto.lookupType(
+        'milvus.proto.schema.StructArrayFieldSchema'
+      ),
+    });
 
     expect(payload.externalSource).toBe('s3://bucket/path');
     expect(payload.fields[0]).toHaveProperty('externalField', 'row_id');
@@ -464,6 +477,11 @@ describe('utils/Schema', () => {
       { defaults: true }
     );
     expect(decoded.externalSource).toBe('s3://bucket/path');
+    expect(decoded.structArrayFields[0]).toMatchObject({
+      name: 'profile',
+      externalField: 'raw_profile',
+      fields: [{ name: 'score' }],
+    });
     expect(decoded.fields[0]).toHaveProperty('externalField', 'row_id');
   });
 

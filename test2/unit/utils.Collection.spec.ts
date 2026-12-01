@@ -464,6 +464,7 @@ describe('collection schema alteration', () => {
         collection_name: COLLECTION_NAME,
         field: {
           name: 'posts',
+          external_field: 'raw_posts',
           data_type: DataType.Array,
           element_type: DataType.Struct,
           max_capacity: 5,
@@ -490,6 +491,14 @@ describe('collection schema alteration', () => {
       expect(result).toEqual(successStatus);
       const request = (rpcClient as any).AddCollectionStructField.mock
         .calls[0][0];
+      const method = getGRPCService(
+        { serviceName: 'milvus.proto.milvus.MilvusService' },
+        LOADER_OPTIONS
+      ).service.AddCollectionStructField;
+      expect(
+        method.requestDeserialize(method.requestSerialize(request))
+          .struct_array_field_schema.external_field
+      ).toBe('raw_posts');
       const [postId, tags] = request.struct_array_field_schema.fields;
       expect(postId.type_schema).toBeUndefined();
       expect(postId.element_nullable).toBe(true);

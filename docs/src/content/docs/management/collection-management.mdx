@@ -643,6 +643,28 @@ await client.createCollection({
 });
 ```
 
+### Project children from a Struct source column
+
+On Milvus 3.0.7+, set the StructArray parent's `external_field` to the top-level Arrow column name. For example, add this field to the external collection schema to expose only `raw_events.score` under the Milvus field `events`:
+
+```typescript
+const eventsField = {
+  name: 'events',
+  data_type: DataType.Array,
+  element_type: DataType.Struct,
+  external_field: 'raw_events',
+  nullable: true,
+  max_capacity: 8,
+  fields: [{ name: 'score', data_type: DataType.Int32 }],
+};
+```
+
+Declare each selected child with its source name. Milvus derives the child's mapping (here `raw_events[score]`), which you can inspect with `describeCollection()`. A non-null Arrow Struct returns a one-element array. A List of Structs retains its element order, including an empty list. A null source parent returns `null`.
+
+With `HttpClient`, declare the parent in `schema.structFields`, set `externalField: 'raw_events'`, and declare the scalar child as `{ fieldName: 'score', dataType: 'Array', elementDataType: 'Int32' }`. Specify the parent's capacity with `typeParams: { max_capacity: 8 }`.
+
+### Refresh the collection
+
 Refresh an external collection when the source changes:
 
 ```javascript

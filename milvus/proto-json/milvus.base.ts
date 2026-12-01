@@ -646,6 +646,10 @@ export default {
                     "CancelRequests": {
                       "requestType": "CancelRequestsRequest",
                       "responseType": "CancelRequestsResponse"
+                    },
+                    "ExecuteDQL": {
+                      "requestType": "ExecuteDQLRequest",
+                      "responseType": "ExecuteDQLResponse"
                     }
                   }
                 },
@@ -7804,7 +7808,7 @@ export default {
                 "RunningRequestInfo": {
                   "fields": {
                     "requestId": {
-                      "type": "int64",
+                      "type": "string",
                       "id": 1
                     },
                     "proxyId": {
@@ -7950,7 +7954,7 @@ export default {
                     },
                     "requestIds": {
                       "rule": "repeated",
-                      "type": "int64",
+                      "type": "string",
                       "id": 2
                     },
                     "reason": {
@@ -7976,7 +7980,7 @@ export default {
                     },
                     "notFound": {
                       "rule": "repeated",
-                      "type": "int64",
+                      "type": "string",
                       "id": 3
                     },
                     "nodeResults": {
@@ -7986,7 +7990,7 @@ export default {
                     },
                     "undetermined": {
                       "rule": "repeated",
-                      "type": "int64",
+                      "type": "string",
                       "id": 5
                     }
                   }
@@ -8040,6 +8044,84 @@ export default {
                         "SKIP_IF_MISSING": 1,
                         "ERROR_IF_MISSING": 2
                       }
+                    }
+                  }
+                },
+                "ExecuteDQLRequest": {
+                  "oneofs": {
+                    "_timeoutMs": {
+                      "oneof": [
+                        "timeoutMs"
+                      ]
+                    }
+                  },
+                  "fields": {
+                    "base": {
+                      "type": "common.MsgBase",
+                      "id": 1
+                    },
+                    "requests": {
+                      "rule": "repeated",
+                      "type": "DQLRequest",
+                      "id": 2
+                    },
+                    "maxConcurrency": {
+                      "type": "uint32",
+                      "id": 3
+                    },
+                    "timeoutMs": {
+                      "type": "int64",
+                      "id": 4,
+                      "options": {
+                        "proto3_optional": true
+                      }
+                    }
+                  }
+                },
+                "DQLRequest": {
+                  "oneofs": {
+                    "request": {
+                      "oneof": [
+                        "search"
+                      ]
+                    }
+                  },
+                  "fields": {
+                    "search": {
+                      "type": "SearchRequest",
+                      "id": 1
+                    }
+                  }
+                },
+                "ExecuteDQLResponse": {
+                  "fields": {
+                    "status": {
+                      "type": "common.Status",
+                      "id": 1
+                    },
+                    "results": {
+                      "rule": "repeated",
+                      "type": "DQLResult",
+                      "id": 2
+                    }
+                  }
+                },
+                "DQLResult": {
+                  "oneofs": {
+                    "result": {
+                      "oneof": [
+                        "search"
+                      ]
+                    }
+                  },
+                  "fields": {
+                    "status": {
+                      "type": "common.Status",
+                      "id": 1
+                    },
+                    "search": {
+                      "type": "SearchResults",
+                      "id": 2
                     }
                   }
                 }
@@ -9718,6 +9800,10 @@ export default {
                     "nullable": {
                       "type": "bool",
                       "id": 6
+                    },
+                    "externalField": {
+                      "type": "string",
+                      "id": 7
                     }
                   }
                 },
