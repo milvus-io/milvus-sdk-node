@@ -187,6 +187,7 @@ const formatGrpcStructArrayFieldSchema = (
     description: schema.description,
     type_params: schema.typeParams,
     nullable: schema.nullable,
+    ...(schema.externalField && { external_field: schema.externalField }),
     fields: schema.fields.map(formatFormattedGrpcFieldSchema),
   };
 };

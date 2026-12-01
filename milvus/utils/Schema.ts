@@ -437,6 +437,7 @@ export const formatStructArrayFieldSchema = (
     name: field.name,
     description: field.description,
     nullable: field.nullable === true,
+    ...(field.external_field && { externalField: field.external_field }),
     typeParams: parseToKeyValue(structTypeParams),
     fields: field.fields!.map(f =>
       formatStructArraySubFieldSchema(
@@ -507,8 +508,9 @@ export const formatCollectionSchema = (
   >(
     (acc, field) => {
       if (
-        field.data_type === DataType.Array &&
-        field.element_type === DataType.Struct
+        convertToDataType(field.data_type) === DataType.Array &&
+        (field.element_type === DataType.Struct ||
+          field.element_type === 'Struct')
       ) {
         acc[0].push(field);
       } else {

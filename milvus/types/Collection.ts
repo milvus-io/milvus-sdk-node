@@ -102,6 +102,7 @@ export type FieldType = {
   nullable?: boolean;
   // Array sub-fields of a StructArray field only: allow null array elements
   element_nullable?: boolean;
+  /** Source column for an external field. StructArray parents require Milvus 3.0.7+. */
   external_field?: string;
   fields?: FieldType[];
 } & Partial<Record<TypeParamKey, TypeParam>>;

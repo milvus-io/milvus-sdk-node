@@ -13,7 +13,7 @@ import {
   RefreshExternalCollectionState,
   sleep,
 } from '../../milvus';
-import { GENERATE_NAME, IP } from '../fixtures';
+import { ENDPOINT, GENERATE_NAME, IP } from '../fixtures';
 import { TestS3Client } from '../fixtures/s3';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -21,12 +21,16 @@ import * as path from 'path';
 
 jest.setTimeout(180000);
 
-const milvusClient = createClient({
-  address: IP,
+const credentials = {
   username: process.env.MILVUS_USERNAME || 'root',
   password: process.env.MILVUS_PASSWORD || 'Milvus',
+};
+const milvusClient = createClient({
+  address: IP,
+  ...credentials,
   logLevel: 'info',
 });
+const http = new HttpClient({ endpoint: ENDPOINT, ...credentials });
 
 const DEFAULT_EXTERNAL_SOURCE = 's3://test-bucket/data/';
 const DEFAULT_EXTERNAL_SPEC = JSON.stringify({
@@ -171,6 +175,165 @@ describe('External Collection API', () => {
     expectSuccess(jobs.status);
     expect(Array.isArray(jobs.jobs)).toBe(true);
   });
+
+  it.each(['gRPC', 'REST'])(
+    'projects renamed Arrow Struct and List<Struct> parents via %s',
+    async transport => {
+      const collection_name = GENERATE_NAME('external_struct');
+      const base = { collection_name };
+      const prefix = `node-sdk-external/${collection_name}`;
+      const object = `${prefix}/records.parquet`;
+      const source = `s3://${MILVUS_MINIO_ADDRESS}/${MINIO_BUCKET}/${prefix}/`;
+      const spec = buildMinioExternalSpec();
+      const parents = [
+        ['profile', 'raw_profile'],
+        ['events', 'raw_events'],
+      ];
+      if (!(await minioClient.bucketExists(MINIO_BUCKET))) {
+        await minioClient.makeBucket(MINIO_BUCKET, 'us-east-1');
+      }
+      await minioClient.fPutObject(
+        MINIO_BUCKET,
+        object,
+        path.join(__dirname, '../fixtures/files/external-struct.parquet')
+      );
+      try {
+        if (transport === 'gRPC') {
+          expectSuccess(
+            await milvusClient.createCollection({
+              ...base,
+              external_source: source,
+              external_spec: spec,
+              fields: [
+                {
+                  name: 'row_num',
+                  data_type: DataType.Int32,
+                  external_field: 'row_num',
+                },
+                {
+                  name: 'vec',
+                  data_type: DataType.FloatVector,
+                  dim: 2,
+                  external_field: 'vec',
+                },
+                ...parents.map(([name, external_field]) => ({
+                  name,
+                  external_field,
+                  data_type: 'Array' as const,
+                  element_type: 'Struct' as const,
+                  nullable: true,
+                  max_capacity: 4,
+                  fields: [{ name: 'score', data_type: DataType.Int32 }],
+                })),
+              ],
+            })
+          );
+        } else {
+          expectHttpSuccess(
+            await http.createCollection({
+              collectionName: collection_name,
+              schema: {
+                externalSource: source,
+                externalSpec: spec,
+                fields: [
+                  {
+                    fieldName: 'row_num',
+                    dataType: 'Int32',
+                    externalField: 'row_num',
+                  },
+                  {
+                    fieldName: 'vec',
+                    dataType: 'FloatVector',
+                    externalField: 'vec',
+                    elementTypeParams: { dim: 2 },
+                  },
+                ],
+                structFields: parents.map(([fieldName, externalField]) => ({
+                  fieldName,
+                  externalField,
+                  nullable: true,
+                  typeParams: { max_capacity: 4 },
+                  fields: [
+                    {
+                      fieldName: 'score',
+                      dataType: 'Array',
+                      elementDataType: 'Int32',
+                    },
+                  ],
+                })),
+              },
+            })
+          );
+        }
+        const described = await milvusClient.describeCollection({
+          ...base,
+          cache: false,
+        });
+        expectSuccess(described);
+        const rest = await http.describeCollection({
+          collectionName: collection_name,
+        });
+        expectHttpSuccess(rest);
+        for (const [name, sourceName] of parents) {
+          expect(
+            described.schema.fields.find(f => f.name === name)
+          ).toMatchObject({
+            external_field: sourceName,
+            fields: [{ external_field: sourceName + '[score]' }],
+          });
+          expect(
+            rest.data.structFields?.find(f => f.name === name)
+          ).toMatchObject({
+            externalField: sourceName,
+            fields: [{ name: 'score', externalField: sourceName + '[score]' }],
+          });
+        }
+        const refresh = await milvusClient.refreshExternalCollection(base);
+        expectSuccess(refresh);
+        await waitForExternalRefresh(refresh.job_id);
+        expectSuccess(
+          await milvusClient.createIndex({
+            ...base,
+            field_name: 'vec',
+            index_type: 'FLAT',
+            metric_type: 'L2',
+          })
+        );
+        expectSuccess(await milvusClient.loadCollectionSync(base));
+        const result = await milvusClient.query({
+          ...base,
+          filter: 'row_num > 0',
+          output_fields: ['row_num', 'profile', 'events'],
+        });
+        expectSuccess(result);
+        const httpRows = await http.query({
+          collectionName: collection_name,
+          filter: 'row_num > 0',
+          outputFields: ['row_num', 'profile', 'events'],
+        });
+        expectHttpSuccess(httpRows);
+        for (const rows of [result.data, httpRows.data]) {
+          const projected = rows.map(({ row_num, profile, events }) => ({
+            row_num,
+            profile,
+            events,
+          }));
+          expect(projected.sort((a, b) => a.row_num - b.row_num)).toEqual([
+            {
+              row_num: 1,
+              profile: [{ score: 10 }],
+              events: [{ score: 22 }, { score: 21 }],
+            },
+            { row_num: 2, profile: null, events: [] },
+            { row_num: 3, profile: [{ score: 30 }], events: null },
+          ]);
+        }
+      } finally {
+        await milvusClient.dropCollection(base);
+        await minioClient.removeObject(MINIO_BUCKET, object);
+      }
+    }
+  );
 
   it('adds a nullable vector field to an external collection', async () => {
     const schemaEvolutionCollection = GENERATE_NAME();
@@ -360,11 +523,6 @@ describe('External Collection API', () => {
     });
 
     it('refreshes MinIO data over REST and round-trips the refresh job ID', async () => {
-      const http = new HttpClient({
-        endpoint: `http://${IP}`,
-        username: process.env.MILVUS_USERNAME || 'root',
-        password: process.env.MILVUS_PASSWORD || 'Milvus',
-      });
       const refresh = await http.refreshExternalCollection({
         collectionName: functionCollection,
       });

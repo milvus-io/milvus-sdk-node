@@ -93,23 +93,19 @@ type CollectionCreateParams = {
   ttlSeconds?: number; // The time-to-live (TTL) period of the collection. If set, the collection is to be dropped once the period ends.
 };
 
-type CollectionCreateField = {
-  fieldName: string; // The name of the field to create in the target collection
-  dataType: string; // The data type of the field values.
-  elementDataType?: string; // The data type of the elements in an array field.
-  isPrimary?: boolean; // Whether the current field is the primary field. Setting this to True makes the current field the primary field.
-  isPartitionKey?: boolean; // Whether the current field serves as the partition key. Setting this to True makes the current field serve as the partition key. In this case, MilvusZilliz Cloud manages all partitions in the current collection.
-  elementTypeParams?: {
-    max_length?: number; // An optional parameter for VarChar values that determines the maximum length of the value in the current field.
-    dim?: number; // An optional parameter for FloatVector or BinaryVector fields that determines the vector dimension.
-    max_capacity?: number; // An optional parameter for Array field values that determines the maximum number of elements in the current array field.
-  };
-};
+/** REST schema for a StructArray parent. Children use Array or ArrayOfVector wrappers. */
+export type HttpCollectionStructFieldSchema = Pick<
+  HttpCollectionFieldSchema,
+  'fieldName' | 'description' | 'externalField' | 'typeParams' | 'nullable'
+> & { fields: HttpCollectionFieldSchema[] };
 
 type CollectionCreateSchema = {
   autoID?: boolean;
   enabledDynamicField?: boolean;
-  fields: CollectionCreateField[];
+  fields: HttpCollectionFieldSchema[];
+  structFields?: HttpCollectionStructFieldSchema[];
+  externalSource?: string;
+  externalSpec?: string;
 };
 
 export interface HttpCollectionCreateReq extends HttpBaseReq {
@@ -272,6 +268,8 @@ export interface HttpCollectionListReq
   extends Omit<HttpBaseReq, 'collectionName'> {}
 
 type Field = {
+  name?: string;
+  externalField?: string;
   autoId?: boolean;
   description: string;
   primaryKey?: boolean;
@@ -290,6 +288,9 @@ export interface HttpCollectionDescribeResponse
     collectionName: string;
     description: string;
     fields: Field[];
+    externalSource?: string;
+    externalSpec?: string;
+    structFields?: (Field & { name: string; fields: Field[] })[];
     indexes: Index[];
     load: string;
     shardsNum: number;

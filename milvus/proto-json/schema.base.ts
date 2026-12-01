@@ -475,6 +475,10 @@ export default {
                     "nullable": {
                       "type": "bool",
                       "id": 6
+                    },
+                    "externalField": {
+                      "type": "string",
+                      "id": 7
                     }
                   }
                 },
