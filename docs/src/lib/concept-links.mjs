@@ -122,5 +122,8 @@ export const conceptLinks = [
     'global cluster',
     'global clusters',
   ],
-  ['https://docs.zilliz.com/docs', 'Zilliz Cloud'],
+  [
+    'https://cloud.zilliz.com/signup?utm_source=milvus-sdk-node&utm_medium=referral&utm_campaign=docs',
+    'Zilliz Cloud',
+  ],
 ];
