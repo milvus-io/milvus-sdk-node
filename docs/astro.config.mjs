@@ -5,6 +5,8 @@ import { generateAgentDocs } from './scripts/generate-agent-docs.mjs';
 import { lastModified } from './src/lib/page-freshness.mjs';
 import { checkSiteLinks } from './scripts/check-site-links.mjs';
 
+import { remarkConceptLinks } from './scripts/remark-concept-links.mjs';
+
 const site = 'https://milvus-io.github.io';
 const docs = '/milvus-sdk-node';
 const siteRoot = new URL(docs + '/', site);
@@ -176,6 +178,7 @@ export default defineConfig({
   site,
   base: docs,
   trailingSlash: 'always',
+  markdown: { remarkPlugins: [remarkConceptLinks] },
   outDir: './out',
   integrations: [
     sitemap({
