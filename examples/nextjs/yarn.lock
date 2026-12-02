@@ -5202,10 +5202,10 @@ wrap-ansi@^7.0.0:
     string-width "^4.1.0"
     strip-ansi "^6.0.0"
 
-ws@^5.2.3, ws@^5.2.7:
-  version "5.2.7"
-  resolved "https://registry.npmjs.org/ws/-/ws-5.2.7.tgz"
-  integrity sha512-Yp1RXz/2h2qC/Gy7d5mqQcpuCWbXiO6FgYw/jTbSvytZF9wD7fh7od+6WzWR/y9EAnXcJjQZpPkYVmj3T2bj+Q==
+ws@^5.2.3, ws@^5.2.8:
+  version "5.2.8"
+  resolved "https://registry.npmjs.org/ws/-/ws-5.2.8.tgz"
+  integrity sha512-1uiA1nkfmkDNNEvLlBWhjbjVykN+sgSdYGzxkx/3FZAuoh9HP3SoCLD+nndVScRuaSOsNhtoZTnthunngKkhRQ==
   dependencies:
     async-limiter "~1.0.0"
 
