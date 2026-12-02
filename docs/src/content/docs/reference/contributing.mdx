@@ -1,6 +1,6 @@
 ---
 title: 'Contributing'
-description: "Set up the Milvus Node.js SDK development environment, run tests, submit a signed-off pull request, and build the docs site."
+description: 'Set up the Milvus Node.js SDK development environment, run tests, submit a signed-off pull request, and build the docs site.'
 ---
 
 Thank you for your interest in contributing to the Milvus Node.js SDK!
@@ -98,6 +98,8 @@ npm run doc:dev
 ```
 
 The site uses Astro/Starlight and writes production output to `docs/out/`. Edit MDX under `docs/src/content/docs/`; `npm run doc` preserves these source files. For production preview, run `npm --prefix docs run preview` after building. Use Node.js 22.23.4 or newer for the current locked Astro version; the documentation toolchain can require a newer runtime than the SDK.
+
+To link a concept throughout the guides and SDK reference, add its official documentation URL and English spellings to `docs/src/lib/concept-links.mjs`. The build links the first matching prose mention per destination on each page. Authors can still write an explicit Markdown link wherever a more specific guide is appropriate.
 
 The production build checks internal links and heading fragments against the generated pages and verifies canonical URLs, metadata, and the sitemap.
 
