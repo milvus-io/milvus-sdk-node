@@ -51,7 +51,7 @@
     "thrift": "^0.23.0",
     "ws": "^5.2.7",
     "fast-xml-parser": "^5.12.0",
-    "**/@typescript-eslint/typescript-estree/minimatch": "11.0.1"
+    "**/@typescript-eslint/typescript-estree/minimatch": "11.0.10"
   },
   "overrides": {
     "@babel/core": "^7.29.7",
@@ -69,7 +69,7 @@
     "ws": "^5.2.7",
     "fast-xml-parser": "^5.12.0",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.10"
     }
   }
 }
