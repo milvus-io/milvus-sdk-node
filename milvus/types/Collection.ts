@@ -6,6 +6,7 @@ import {
   TimeStampArray,
   resStatusResponse,
   collectionNameReq,
+  LoadPriorityOptions,
 } from './Common';
 import {
   CompactionState,
@@ -191,7 +192,8 @@ export interface BatchDescribeCollectionReq extends GrpcTimeOut {
 
 export interface GetCollectionStatisticsReq extends collectionNameReq {}
 
-export interface LoadCollectionReq extends collectionNameReq {
+export interface LoadCollectionReq
+  extends collectionNameReq, LoadPriorityOptions {
   replica_number?: number; // optional, replica number, default is 1
   resource_groups?: string[]; // optional, resource groups
   refresh?: boolean; // optional, refresh, default is false

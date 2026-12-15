@@ -1,3 +1,4 @@
+import { withLoadPriority } from './loadPriority';
 import { Database } from './Database';
 import { LRUCache } from 'lru-cache';
 import { status as grpcStatus } from '@grpc/grpc-js';
@@ -1015,6 +1016,7 @@ export class Collection extends Database {
    * @param {LoadCollectionReq} data - The request parameters.
    * @param {string} data.collection_name - The name of the collection to load.
    * @param {number} [data.replica_number] - The number of replicas.
+   * @param {'low' | 'high'} [data.priority] - Server-side load priority. The server defaults to 'high'.
    * @param {string[]} [data.resource_groups] - The names of the resource groups.
    * @param {number} [data.timeout] - An optional duration of time in milliseconds to allow for the RPC. If it is set to undefined, the client keeps waiting until the server responds or error occurs. Default is undefined.
    *
@@ -1034,7 +1036,7 @@ export class Collection extends Database {
     const promise = await promisify(
       this.channelPool,
       'LoadCollection',
-      data,
+      withLoadPriority(data),
       data.timeout || this.timeout
     );
     return promise;
@@ -1069,6 +1071,7 @@ export class Collection extends Database {
    * @param {LoadCollectionReq} data - The request parameters.
    * @param {string} data.collection_name - The name of the collection to load.
    * @param {number} [data.replica_number] - The number of replicas.
+   * @param {'low' | 'high'} [data.priority] - Server-side load priority. The server defaults to 'high'.
    * @param {string[]} [data.resource_groups] - The names of the resource groups.
    * @param {number} [data.timeout] - An optional duration of time in milliseconds to allow for the RPC. If it is set to undefined, the client keeps waiting until the server responds or error occurs. Default is undefined.
    *
@@ -1088,7 +1091,7 @@ export class Collection extends Database {
     const promise = await promisify(
       this.channelPool,
       'LoadCollection',
-      data,
+      withLoadPriority(data),
       data.timeout || this.timeout
     );
 

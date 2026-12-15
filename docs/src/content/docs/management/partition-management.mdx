@@ -76,6 +76,8 @@ await client.loadPartitionsSync({
 });
 ```
 
+On Milvus 2.6.0 and later, set `priority: 'low'` on either method to load the partitions with low priority. The server defaults to `'high'`.
+
 ### Release Partitions
 
 Release partitions from memory:

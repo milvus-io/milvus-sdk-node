@@ -131,6 +131,7 @@ loadPartitions(data: LoadPartitionsReq): Promise<ResStatus>
 - `partition_names`: Partition names to load.
 - `replica_number?`: Number of replicas.
 - `resource_groups?`: Resource groups to load into.
+- `priority?`: Server-side load priority, `'low'` or `'high'`, supported by Milvus 2.6.0 and later. The server defaults to `'high'`. An explicit value overrides `load_params.load_priority`.
 - `db_name?`: Database name.
 - `timeout?`: Request timeout in milliseconds.
 
@@ -146,7 +147,7 @@ await client.loadPartitions({
 
 ## loadPartitionsSync
 
-Load partitions and wait until loading progress reaches 100%.
+Load partitions and wait until loading progress reaches 100%. Accepts the same parameters as `loadPartitions`.
 
 ```typescript
 loadPartitionsSync(data: LoadPartitionsReq): Promise<ResStatus>

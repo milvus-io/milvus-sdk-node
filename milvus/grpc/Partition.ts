@@ -1,3 +1,4 @@
+import { withLoadPriority } from './loadPriority';
 import { Index } from './MilvusIndex';
 import {
   ERROR_REASONS,
@@ -174,6 +175,7 @@ export class Partition extends Index {
    * @param {string[]} data.partition_names - An array of partition names to be loaded.
    * @param {number} [data.replica_number] - The number of replicas. Optional.
    * @param {string[]} data.resource_groups - An array of resource group names.
+   * @param {'low' | 'high'} [data.priority] - Server-side load priority. The server defaults to 'high'.
    * @param {number} [data.timeout] - An optional duration of time in milliseconds to allow for the RPC. If it is set to undefined, the client keeps waiting until the server responds or an error occurs. Default is undefined.
    *
    * @returns {Promise<ResStatus>} A promise that resolves to the response status.
@@ -196,7 +198,7 @@ export class Partition extends Index {
     const promise = await promisify(
       this.channelPool,
       'LoadPartitions',
-      data,
+      withLoadPriority(data),
       data.timeout || this.timeout
     );
     return promise;
@@ -206,6 +208,7 @@ export class Partition extends Index {
    * Loads partitions synchronously.
    *
    * @param data - The LoadPartitionsReq object containing the necessary data for loading partitions.
+   * @param {'low' | 'high'} [data.priority] - Server-side load priority. The server defaults to 'high'.
    * @returns A Promise that resolves to a ResStatus object representing the status of the operation.
    * @throws An error if the operation fails.
    */
@@ -215,7 +218,7 @@ export class Partition extends Index {
     const promise = await promisify(
       this.channelPool,
       'LoadPartitions',
-      data,
+      withLoadPriority(data),
       data.timeout || this.timeout
     );
 
@@ -230,6 +233,7 @@ export class Partition extends Index {
       let res = await this.getLoadingProgress({
         collection_name: data.collection_name,
         partition_names: data.partition_names,
+        db_name: data.db_name,
       });
 
       if (res.status.error_code !== ErrorCode.SUCCESS) {

@@ -303,7 +303,7 @@ dropCollectionProperties(data: DropCollectionPropertiesReq): Promise<ResStatus>
 
 ### loadCollectionAsync
 
-Start loading a collection without waiting for completion.
+Start loading a collection without waiting for completion. Accepts the same parameters as `loadCollection`.
 
 ```typescript
 loadCollectionAsync(data: LoadCollectionReq): Promise<ResStatus>
@@ -326,6 +326,7 @@ loadCollectionSync(data: LoadCollectionReq): Promise<ResStatus> // alias
 - `refresh?`: Refresh loaded data.
 - `load_fields?`: Fields to load.
 - `skip_load_dynamic_field?`: Skip dynamic field loading.
+- `priority?`: Server-side load priority, `'low'` or `'high'`, supported by Milvus 2.6.0 and later. The server defaults to `'high'`. An explicit value overrides `load_params.load_priority`.
 - `db_name?`: Database name.
 - `timeout?`: Request timeout in milliseconds.
 

@@ -328,6 +328,8 @@ await client.loadCollectionAsync({
 });
 ```
 
+On Milvus 2.6.0 and later, set `priority: 'low'` on either method to load the collection with low priority. The server defaults to `'high'`.
+
 ### Check Loading Progress
 
 ```javascript
