@@ -128,6 +128,17 @@ export class ColumnBuffer {
       return Buffer.byteLength(JSON.stringify(val), 'utf8');
     }
     if (dt === DataType.Array) {
+      if (
+        field.element_type === DataType.Struct ||
+        field.element_type === 'Struct'
+      ) {
+        return Buffer.byteLength(
+          JSON.stringify(val, (_key, value) =>
+            typeof value === 'bigint' ? value.toString() : value
+          ),
+          'utf8'
+        );
+      }
       return Buffer.byteLength(JSON.stringify(val), 'utf8');
     }
     if (dt === DataType.Struct) {

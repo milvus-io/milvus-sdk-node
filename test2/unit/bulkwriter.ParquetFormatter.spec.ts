@@ -495,6 +495,198 @@ describe('ParquetFormatter array fields', () => {
 // ============================================================
 
 describe('ParquetFormatter Array<Struct>', () => {
+  const nullableSchema = {
+    fields: [
+      { name: 'id', data_type: DataType.Int64, is_primary_key: true },
+      {
+        name: 'items',
+        data_type: 'Array',
+        element_type: 'Struct',
+        max_capacity: 4,
+        nullable: true,
+        fields: [
+          { name: 'required', data_type: 'Bool' },
+          { name: 'count', data_type: 'Int64', nullable: true },
+          { name: 'vector', data_type: 'FloatVector', dim: 2, nullable: true },
+          {
+            name: 'codes',
+            data_type: 'Array',
+            element_type: 'Int64',
+            max_capacity: 4,
+            nullable: true,
+            element_nullable: true,
+          },
+          {
+            name: 'tags',
+            data_type: 'Array',
+            element_type: 'VarChar',
+            max_capacity: 2,
+            max_length: 8,
+          },
+          {
+            name: 'flags',
+            data_type: 'Array',
+            element_type: 'Bool',
+            max_capacity: 3,
+            nullable: true,
+            element_nullable: true,
+          },
+        ],
+      },
+    ],
+  };
+
+  it('writes null, empty, and present lists at each level without rounding Int64s', async () => {
+    const vector = [1, 0];
+    const flags: (boolean | null)[] = [null];
+    flags[2] = false;
+    const { allRows } = await writeAndReadParquet(nullableSchema, [
+      { id: 1 },
+      { id: 2, items: [] },
+      {
+        id: 3,
+        items: [
+          { required: false, tags: [''], flags },
+          {
+            required: true,
+            count: '9007199254740993',
+            vector,
+            codes: [BigInt('9007199254740995'), null, '-9007199254740997'],
+            tags: [],
+          },
+          { required: false, codes: [], count: 0, vector: null, tags: [] },
+        ],
+      },
+    ]);
+    expect(allRows.map(row => row.items)).toEqual([
+      null,
+      { list: null },
+      {
+        list: [
+          {
+            element: {
+              required: false,
+              tags: { list: [{ element: '' }] },
+              flags: {
+                list: [
+                  { element: null },
+                  { element: null },
+                  { element: false },
+                ],
+              },
+              count: null,
+              vector: null,
+              codes: null,
+            },
+          },
+          {
+            element: {
+              required: true,
+              count: BigInt('9007199254740993'),
+              vector: { list: [{ element: 1 }, { element: 0 }] },
+              codes: {
+                list: [
+                  { element: BigInt('9007199254740995') },
+                  { element: null },
+                  { element: BigInt('-9007199254740997') },
+                ],
+              },
+              tags: { list: null },
+              flags: null,
+            },
+          },
+          {
+            element: {
+              required: false,
+              codes: { list: null },
+              count: BigInt(0),
+              vector: null,
+              tags: { list: null },
+              flags: null,
+            },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    [[{ tags: [] }], /missing required field: required/],
+    [[{ required: true }], /missing required field: tags/],
+    [[{ required: true, tags: [null] }], /missing required field: element/],
+    [
+      [{ required: true, tags: [], vector: [1, null] }],
+      /missing required field: element/,
+    ],
+    [[null], /items.*0.*struct/i],
+  ])('rejects nulls at required levels in %j', async (items, error) => {
+    await expect(
+      writeAndReadParquet(nullableSchema, [{ id: 1, items }])
+    ).rejects.toThrow(error);
+  });
+
+  it.each([
+    [{ codes: 'oops' }, /codes.*must be an array/],
+    [{ vector: 42 }, /Expected an array/],
+  ])('rejects malformed lists in %j', async (child, error) => {
+    await expect(
+      writeAndReadParquet(nullableSchema, [
+        { id: 1, items: [{ required: true, tags: [], ...child }] },
+      ])
+    ).rejects.toThrow(error);
+  });
+
+  it.each(['Int64', 'FloatVector'])(
+    'requires %s children when only element_nullable is true',
+    async data_type => {
+      const schema = {
+        fields: [
+          nullableSchema.fields[0],
+          {
+            ...nullableSchema.fields[1],
+            fields: [
+              { name: 'child', data_type, dim: 2, element_nullable: true },
+            ],
+          },
+        ],
+      };
+      await expect(
+        writeAndReadParquet(schema, [{ id: 1, items: [{}] }])
+      ).rejects.toThrow('missing required field: child');
+    }
+  );
+
+  it.each([
+    [undefined, 'requires element_type'],
+    ['Array', 'requires a scalar element_type'],
+    ['Struct', 'requires a scalar element_type'],
+    ['FloatVector', 'requires a scalar element_type'],
+    ['JSON', 'requires a scalar element_type'],
+  ])(
+    'rejects %s as the leaf of an Array child',
+    async (element_type, error) => {
+      const schema = {
+        fields: [
+          nullableSchema.fields[0],
+          {
+            ...nullableSchema.fields[1],
+            fields: [
+              {
+                name: 'child',
+                data_type: 'Array',
+                element_type,
+                max_capacity: 2,
+              },
+            ],
+          },
+        ],
+      };
+      await expect(
+        writeAndReadParquet(schema, [{ id: 1, items: [] }])
+      ).rejects.toThrow(`Array sub-field "child" ${error}`);
+    }
+  );
+
   it('should handle Array<Struct> with scalar sub-fields', async () => {
     const { allRows } = await writeAndReadParquet(
       {
