@@ -1,4 +1,9 @@
-import { ResStatus, TimeStampArray, collectionNameReq } from './Common';
+import {
+  ResStatus,
+  TimeStampArray,
+  collectionNameReq,
+  LoadPriorityOptions,
+} from './Common';
 import { CollectionData } from './';
 import { ShowPartitionsType } from '../';
 
@@ -13,7 +18,8 @@ export interface ShowPartitionsReq extends collectionNameReq {
   type?: ShowPartitionsType; // optional, partition type
 }
 
-export interface LoadPartitionsReq extends collectionNameReq {
+export interface LoadPartitionsReq
+  extends collectionNameReq, LoadPriorityOptions {
   partition_names: string[]; // required, partition names
   replica_number?: number; // optional, replica number, default is 1
   resource_groups?: string[]; // optional, resource groups

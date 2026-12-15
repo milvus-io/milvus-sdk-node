@@ -79,6 +79,13 @@ export interface collectionNameReq extends GrpcTimeOut {
   db_name?: string;
 }
 
+export interface LoadPriorityOptions {
+  /** Server-side load priority. Requires Milvus 2.6.0 or later. The server defaults to 'high'. */
+  priority?: 'low' | 'high';
+  /** Raw server load parameters. An explicit priority overrides load_priority. */
+  load_params?: Record<string, string>;
+}
+
 export interface partitionNameReq extends collectionNameReq {
   partition_name?: string; // optional, partition name
 }
