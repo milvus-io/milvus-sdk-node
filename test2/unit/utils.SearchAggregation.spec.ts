@@ -3,10 +3,16 @@ import protobuf from 'protobufjs';
 import {
   DataType,
   HighlightType,
+  SearchReq,
+  SearchSimpleReq,
   SearchAggregation,
   buildSearchAggregation,
+  buildSearchParams,
   buildSearchRequest,
+  findKeyValue,
   formatSearchAggregationResult,
+  getGRPCService,
+  LOADER_OPTIONS,
 } from '../../milvus';
 
 const collectionInfo = {
@@ -54,6 +60,126 @@ const basicAggregation = (): SearchAggregation => ({
   metrics: {
     doc_count: { op: 'count', field_name: '*' },
   },
+});
+
+describe('gRPC search grouping', () => {
+  const collection_name = 'products';
+  const grouping = { group_by_fields: ['category', 'brand'] };
+  const legacyParams = Object.freeze({
+    anns_field: 'vector',
+    topk: 3,
+    metric_type: 'L2',
+    params: '{}',
+    group_by_field: 'brand',
+    group_by_fields: 'previous_value',
+  });
+  const requests: [string, SearchSimpleReq | SearchReq][] = [
+    [
+      'data',
+      {
+        collection_name,
+        data: [0.1, 0.2],
+        params: Object.freeze({ group_by_fields: 'previous_value' }),
+        ...grouping,
+      },
+    ],
+    ['vector', { collection_name, vector: [0.1, 0.2], ...grouping }],
+    ['ids', { collection_name, ids: [1], ...grouping }],
+    [
+      'legacy vectors',
+      {
+        collection_name,
+        vectors: [[0.1, 0.2]],
+        vector_type: DataType.FloatVector,
+        search_params: legacyParams,
+        ...grouping,
+      },
+    ],
+  ];
+
+  it('builds group_by_fields when called directly', () => {
+    expect(
+      buildSearchParams(
+        {
+          params: Object.freeze({ group_by_fields: 'previous_value' }),
+          ...grouping,
+        },
+        'vector'
+      ).group_by_fields
+    ).toBe('category,brand');
+  });
+
+  it.each(requests)('serializes group_by_fields with %s', (_, input) => {
+    const { request } = buildSearchRequest(input, collectionInfo, milvusProto);
+    const method = getGRPCService(
+      { serviceName: 'milvus.proto.milvus.MilvusService' },
+      LOADER_OPTIONS
+    ).service.Search;
+    const wire = method.requestDeserialize(
+      method.requestSerialize(request)
+    ) as {
+      search_params: { key: string; value: string }[];
+    };
+    expect(findKeyValue(wire.search_params, 'group_by_fields')).toBe(
+      'category,brand'
+    );
+    if ('search_params' in input) {
+      expect(findKeyValue(wire.search_params, 'group_by_field')).toBe('brand');
+    }
+  });
+
+  it('preserves the nested pass-through when the top-level list is empty', () => {
+    const { request } = buildSearchRequest(
+      {
+        collection_name,
+        data: [0.1, 0.2],
+        group_by_fields: [],
+        params: { group_by_fields: 'category,brand' },
+      },
+      collectionInfo,
+      milvusProto
+    );
+    expect(request).toHaveProperty(
+      'search_params',
+      expect.arrayContaining([
+        { key: 'group_by_fields', value: 'category,brand' },
+      ])
+    );
+  });
+
+  it('rejects a top-level group_by_fields list on hybrid search', () => {
+    expect(() =>
+      buildSearchRequest(
+        {
+          collection_name,
+          data: [{ anns_field: 'vector', data: [0.1, 0.2] }],
+          ...grouping,
+        },
+        collectionInfo,
+        milvusProto
+      )
+    ).toThrow('group_by_fields is not supported for hybrid search');
+  });
+
+  it.each([
+    ['category'],
+    [null],
+    [['category', 2]],
+    [['category', ' ']],
+    [['category,brand']],
+  ])('rejects malformed top-level group_by_fields %j', group_by_fields => {
+    expect(() =>
+      buildSearchRequest(
+        {
+          collection_name,
+          data: [0.1, 0.2],
+          group_by_fields: group_by_fields as string[],
+        },
+        collectionInfo,
+        milvusProto
+      )
+    ).toThrow('Invalid group_by_fields format');
+  });
 });
 
 describe('SearchAggregation', () => {
@@ -234,6 +360,7 @@ describe('SearchAggregation', () => {
     { params: { group_by_field: 'brand' }, error: 'group_by_field' },
     { group_by_fields: ['brand'], error: 'group_by_fields' },
     { params: { group_by_fields: ['brand'] }, error: 'group_by_fields' },
+    { search_params: { group_by_fields: 'brand' }, error: 'group_by_fields' },
     { offset: 1, error: 'offset' },
     { params: { offset: 1 }, error: 'offset' },
     {

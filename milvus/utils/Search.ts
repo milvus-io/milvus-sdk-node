@@ -72,12 +72,20 @@ const omitOrderByFieldsFromRequest = <T extends Record<string, any>>(
   };
 };
 
-/**
- * Builds search parameters based on the provided data.
- * @param data - The data object containing search parameters.
- * @returns The search parameters in key-value format.
- */
-export const buildSearchParams = (
+const buildGroupByFieldsParam = (fields: string[] | undefined) => {
+  if (fields === undefined) return;
+  if (
+    !Array.isArray(fields) ||
+    Array.from(fields).some(
+      field => typeof field !== 'string' || !field.trim() || field.includes(',')
+    )
+  ) {
+    throw new Error('Invalid group_by_fields format');
+  }
+  if (fields.length) return { group_by_fields: fields.join(',') };
+};
+
+const buildBaseSearchParams = (
   data: Omit<SearchSimpleReq, 'collection_name'>,
   anns_field: string
 ) => {
@@ -118,6 +126,19 @@ export const buildSearchParams = (
 
   return search_params;
 };
+
+/**
+ * Builds search parameters based on the provided data.
+ * @param data - The data object containing search parameters.
+ * @returns The search parameters in key-value format.
+ */
+export const buildSearchParams = (
+  data: Omit<SearchSimpleReq, 'collection_name'>,
+  anns_field: string
+): SearchParam => ({
+  ...buildBaseSearchParams(data, anns_field),
+  ...buildGroupByFieldsParam(data.group_by_fields),
+});
 
 /**
  * Creates a RRFRanker object with the specified value of k.
@@ -317,6 +338,13 @@ export const buildSearchRequest = (
     );
   }
 
+  const groupByFieldsParam = buildGroupByFieldsParam(
+    searchSimpleReq.group_by_fields
+  );
+  if (isHybridSearch && groupByFieldsParam) {
+    throw new Error('group_by_fields is not supported for hybrid search');
+  }
+
   const aggregationConflictSources = [
     searchSimpleReq.params,
     searchReq.search_params,
@@ -342,9 +370,7 @@ export const buildSearchRequest = (
   }
   if (
     searchAggregation &&
-    ((Array.isArray((params as any).group_by_fields) &&
-      (params as any).group_by_fields.length > 0) ||
-      hasNonEmptyAggregationConflict('group_by_fields'))
+    (groupByFieldsParam || hasNonEmptyAggregationConflict('group_by_fields'))
   ) {
     throw new Error(
       'search_aggregation and group_by_fields are mutually exclusive'
@@ -497,6 +523,8 @@ export const buildSearchRequest = (
             _placeholderType: placeholderType,
           } as FieldSchema);
 
+    const searchParams =
+      searchReq.search_params || buildBaseSearchParams(userRequest, anns_field);
     const request: FormatedSearchRequest = {
       collection_name: params.collection_name,
       partition_names: params.partition_names || [],
@@ -506,7 +534,9 @@ export const buildSearchRequest = (
       dsl: userRequest.expr || searchReq.expr || searchSimpleReq.filter || '', // expr, inner expr or outer expr
       dsl_type: DslType.BoolExprV1,
       search_params: parseToKeyValue(
-        searchReq.search_params || buildSearchParams(userRequest, anns_field)
+        groupByFieldsParam
+          ? { ...searchParams, ...groupByFieldsParam }
+          : searchParams
       ),
       consistency_level:
         params.consistency_level || (collectionInfo.consistency_level as any),

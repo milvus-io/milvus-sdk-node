@@ -1,6 +1,6 @@
 ---
 title: 'Data Operations'
-description: "Look up Milvus Node.js SDK methods for writes, queries, vector searches, deletes, iterators, compaction, and bulk import."
+description: 'Look up Milvus Node.js SDK methods for writes, queries, vector searches, deletes, iterators, compaction, and bulk import.'
 ---
 
 Data APIs write, read, search, delete, flush, compact, and bulk-import collection data. Most request types extend `collectionNameReq`, so they accept `collection_name`, optional `db_name`, optional `timeout`, and optional request tracing fields.
@@ -306,6 +306,7 @@ hybridSearch(data: HybridSearchReq): Promise<SearchResults<HybridSearchReq>> // 
 - `consistency_level?`: Consistency level.
 - `ignore_growing?`: Ignore growing segments.
 - `group_by_field?`, `group_size?`, `strict_group_size?`: Grouping controls.
+- `group_by_fields?`: Field names whose combined values define each group in ordinary gRPC search (Milvus 3.0). A nonempty `group_by_field` takes precedence.
 - `order_by_fields?`: Sort fields.
 - `hints?`: Search hints.
 - `round_decimal?`: Score rounding.
