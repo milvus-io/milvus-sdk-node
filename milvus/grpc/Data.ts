@@ -848,6 +848,7 @@ export class Data extends Collection {
    * @param {string} params.collection_name - The name of the collection.
    * @param {string} [params.db_name] - The name of the database (optional).
    * @param {FunctionChains} [params.function_chains] - Optional server-side chains. A hybrid search can also set chains on individual ANN requests.
+   * @param {string[]} [params.group_by_fields] - Fields whose combined values define a group in ordinary search (Milvus 3.0). A nonempty group_by_field takes precedence. Mutually exclusive with search_aggregation.
    *
    * For SearchSimpleReq:
    * @param {SearchData | SearchData[]} [params.data] - Vector or text to search. Not required when ids is provided.

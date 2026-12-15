@@ -90,6 +90,8 @@ export interface SearchReq extends collectionNameReq {
   expr?: string; // filter expression
   exprValues?: keyValueObj; // template values for filter expression, eg: {key: 'value'}
   search_params: SearchParam; // search parameters
+  /** Fields whose combined values define a search group (Milvus 3.0). */
+  group_by_fields?: string[];
   vectors?: SearchData | SearchData[]; // vectors to search
   output_fields?: string[]; // fields to return
   travel_timestamp?: string; // time travel
@@ -127,6 +129,8 @@ export interface SearchSimpleReq extends collectionNameReq {
   consistency_level?: ConsistencyLevelEnum; // consistency level
   ignore_growing?: boolean; // ignore growing
   group_by_field?: string; // group by field
+  /** Fields whose combined values define a search group (Milvus 3.0). */
+  group_by_fields?: string[];
   group_size?: number; // group size
   strict_group_size?: boolean; // if strict group size
   order_by_fields?: OrderByFields; // order by fields
@@ -163,6 +167,7 @@ export interface SearchIteratorReq extends Omit<
   | 'topk'
   | 'search_aggregation'
   | 'function_chains'
+  | 'group_by_fields'
 > {
   limit?: number; // Optional. Specifies the maximum number of items. Default is no limit (-1 or if not set).
   batchSize: number; // Specifies the number of items to return in each batch. if it exceeds 16384, it will be set to 16384
@@ -186,6 +191,7 @@ export type HybridSearchReq = Omit<
   | 'exprValues'
   | 'order_by_fields'
   | 'search_aggregation'
+  | 'group_by_fields'
 > & {
   // search requests
   data: HybridSearchSingleReq[];
@@ -271,19 +277,18 @@ export type DetermineResultsType<T extends Record<string, any>> =
             ? SearchResultData[][]
             : SearchResultData[];
 
-export type DetermineAggregationResultsType<
-  T extends Record<string, any>,
-> = T['vectors'] extends [SearchData]
-  ? AggregationBucket[]
-  : T['vectors'] extends SearchData[]
-    ? AggregationBucket[][]
-    : T['vector'] extends SearchData
-      ? AggregationBucket[]
-      : T['data'] extends SearchData
+export type DetermineAggregationResultsType<T extends Record<string, any>> =
+  T['vectors'] extends [SearchData]
+    ? AggregationBucket[]
+    : T['vectors'] extends SearchData[]
+      ? AggregationBucket[][]
+      : T['vector'] extends SearchData
         ? AggregationBucket[]
-        : T['data'] extends SearchData[]
-          ? AggregationBucket[][]
-          : AggregationBucket[];
+        : T['data'] extends SearchData
+          ? AggregationBucket[]
+          : T['data'] extends SearchData[]
+            ? AggregationBucket[][]
+            : AggregationBucket[];
 
 export interface SearchResultData {
   [x: string]: any;

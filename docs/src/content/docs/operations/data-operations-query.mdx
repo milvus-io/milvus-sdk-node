@@ -178,6 +178,31 @@ const results = await client.search({
 });
 ```
 
+### Group Search Results by Multiple Fields
+
+<span className="version-tag">Milvus 3.0</span>
+
+Pass `group_by_fields` to gRPC `search()` to group hits by each distinct
+combination of field values. Set `limit` to the maximum number of groups and
+`group_size` to the maximum number of hits per group. Each hit exposes its
+group's values in `group_by_field_values`.
+
+```javascript
+const { results } = await client.search({
+  collection_name: 'products',
+  data: [0.1, 0.2, 0.3, 0.4],
+  group_by_fields: ['category', 'brand'],
+  limit: 10,
+  group_size: 1,
+  output_fields: ['id'],
+});
+
+results.forEach((row) => console.log(row.id, row.group_by_field_values));
+```
+
+A nonempty `group_by_field` takes precedence if both grouping options are set.
+`group_by_fields` and `search_aggregation` are mutually exclusive.
+
 ### Search Aggregation
 
 <span className="version-tag">Milvus 3.0</span>
@@ -481,15 +506,6 @@ const results = await client.search({
 results.results.forEach((row) => {
   console.log('Document:', row.doc_id);
   console.log('Matched element offset:', row.offset);
-});
-```
-
-Grouped search responses can also include `group_by_field_values`, which the SDK exposes on each result row:
-
-```javascript
-results.results.forEach((row) => {
-  console.log('Score:', row.score);
-  console.log('Group by values:', row.group_by_field_values);
 });
 ```
 
