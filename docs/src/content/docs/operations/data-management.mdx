@@ -109,6 +109,8 @@ Common advanced fields:
 | `l0Compaction`    | Request L0 compaction             |
 | `target_size`     | Target segment size in bytes      |
 
+`segment_ids` accepts numeric IDs and decimal strings from task sources, targets, and segment lineage.
+
 ### Get Compaction State
 
 Check compaction status:
@@ -132,6 +134,44 @@ const plans = await client.getCompactionStateWithPlans({
 
 console.log('Plans:', plans.mergeInfos);
 ```
+
+### Observe compaction tasks and segment lineage
+
+Milvus 3.0.2 and later can list retained compaction tasks for a collection, including automatically triggered tasks. Use the task state and failure reason to investigate compaction, then use the source and target IDs to trace the segments involved.
+
+```typescript
+import { CompactionTaskState, SegmentState } from '@zilliz/milvus2-sdk-node';
+
+const { status, mergeInfos } = await client.listCompactionTasks({
+  collection_name: 'my_collection',
+  db_name: 'my_database',
+  timeout: 5_000,
+});
+
+console.log(status);
+for (const task of mergeInfos) {
+  if (task.state === CompactionTaskState.Failed) {
+    console.log(task.plan_id, task.trigger_id, task.failure_reason);
+  }
+  console.log(task.sources, task.targets);
+}
+
+const { infos } = await client.getPersistentSegmentInfo({
+  collectionName: 'my_collection',
+  dbName: 'my_database',
+  states: [SegmentState.Flushed, SegmentState.Dropped],
+});
+
+for (const segment of infos) {
+  console.log(
+    segment.segmentID,
+    segment.insert_channel,
+    segment.compaction_from
+  );
+}
+```
+
+`compaction_from` contains the direct source IDs as decimal strings. Original segments have an empty list. Omitting `states` or passing an empty array preserves the Flushing, Flushed, and Sealed filter. Milvus eventually garbage-collects terminal tasks and dropped segment metadata. Poll and store the results if you need a longer history.
 
 ## Bulk Import
 

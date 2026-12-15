@@ -24,6 +24,7 @@ import {
   CompactReq,
   GetCompactionStateReq,
   GetCompactionPlansReq,
+  ListCompactionTasksReq,
   GetReplicaReq,
   RenameCollectionReq,
   GetLoadingProgressReq,
@@ -34,6 +35,7 @@ import {
   DescribeCollectionResponse,
   BatchDescribeCollectionResponse,
   GetCompactionPlansResponse,
+  ListCompactionTasksResponse,
   GetCompactionStateResponse,
   ShowCollectionsResponse,
   StatisticsResponse,
@@ -43,6 +45,7 @@ import {
   DescribeAliasResponse,
   ListAliasesResponse,
   promisify,
+  extractRequestMetadata,
   formatKeyValueData,
   checkCollectionName,
   sleep,
@@ -1522,7 +1525,8 @@ export class Collection extends Database {
   }
 
   /**
-   * Get the compaction states of a targeted compaction id.
+   * Get the plans for a manual compaction job. Milvus 3.0.2+ includes task
+   * metadata and all output segments in each merge info.
    *
    * @param {GetCompactionPlansReq} data - The request parameters.
    * @param {number|string} data.compactionID - The ID of the compaction operation, returned by the compact method.
@@ -1550,10 +1554,42 @@ export class Collection extends Database {
     const res = await promisify(
       this.channelPool,
       'GetCompactionStateWithPlans',
-      data,
-      data.timeout || this.timeout
+      { compactionID: data.compactionID },
+      data.timeout || this.timeout,
+      extractRequestMetadata(data)
     );
     return res;
+  }
+
+  /**
+   * List retained automatic and manual compaction tasks for a collection.
+   * Requires Milvus 3.0.2+. The server eventually removes terminal tasks.
+   *
+   * @param data.collection_name - Collection to inspect.
+   * @param data.db_name - Database containing the collection. Defaults to the client's current database.
+   * @param data.timeout - RPC timeout in milliseconds.
+   * @returns The status, aggregate state, and task details in `mergeInfos`.
+   */
+  async listCompactionTasks(
+    data: ListCompactionTasksReq
+  ): Promise<ListCompactionTasksResponse> {
+    if (
+      typeof data?.collection_name !== 'string' ||
+      !data.collection_name.trim()
+    ) {
+      throw new Error(ERROR_REASONS.COLLECTION_NAME_IS_REQUIRED);
+    }
+    const { collection_name, db_name, timeout } = data;
+    return promisify(
+      this.channelPool,
+      'GetCompactionStateWithPlans',
+      {
+        collection_name,
+        db_name: db_name ?? this.metadata.get(METADATA.DATABASE),
+      },
+      timeout || this.timeout,
+      extractRequestMetadata(data)
+    );
   }
 
   /**

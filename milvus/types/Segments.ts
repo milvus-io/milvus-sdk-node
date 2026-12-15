@@ -51,6 +51,10 @@ export interface PersistentSegmentInfo {
   level: SegmentLevel;
   is_sorted: boolean;
   storage_version: number;
+  /** Insert channel for this segment, available in Milvus 3.0.2+. */
+  insert_channel?: string;
+  /** Direct source segment IDs as decimal strings, available in Milvus 3.0.2+. Empty for original segments. */
+  compaction_from?: string[];
 }
 
 export interface GePersistentSegmentInfoResponse extends resStatusResponse {
@@ -121,6 +125,8 @@ export interface GetQuerySegmentInfoReq extends GrpcTimeOut {
 export interface GePersistentSegmentInfoReq extends GrpcTimeOut {
   collectionName: string; // its collectioName, this is not colleciton_name:<
   dbName?: string; // database name
+  /** Milvus 3.0.2+. Omit or pass an empty array for the legacy state filter. */
+  states?: ReadonlyArray<SegmentState | keyof typeof SegmentState>;
 }
 
 export interface LoadBalanceReq extends GrpcTimeOut {

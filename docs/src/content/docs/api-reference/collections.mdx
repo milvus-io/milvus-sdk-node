@@ -558,9 +558,23 @@ getCompactionState(data: GetCompactionStateReq): Promise<GetCompactionStateRespo
 
 ### getCompactionStateWithPlans
 
+Get the compaction plans for the job identified by `compactionID`. On Milvus 3.0.2 and later, `mergeInfos` includes task metadata and the full `targets` array in addition to the legacy `target` field.
+
 ```typescript
 getCompactionStateWithPlans(data: GetCompactionPlansReq): Promise<GetCompactionPlansResponse>
 ```
+
+### listCompactionTasks
+
+List the manual and automatic compaction tasks retained for a collection. Requires Milvus 3.0.2 or later.
+
+```typescript
+listCompactionTasks(data: ListCompactionTasksReq): Promise<ListCompactionTasksResponse>
+```
+
+Pass `collection_name` and, optionally, `db_name` and `timeout` in milliseconds. The database defaults to the client's current database.
+
+`mergeInfos` contains each task's `plan_id`, `trigger_id`, `collection_id`, `partition_id`, `channel`, `type`, `state`, `failure_reason`, `sources`, and `targets`. With the default gRPC loader, IDs are decimal strings, and the task `state` and `type` are protobuf enum names represented by `CompactionTaskState` and `CompactionType`. The response's top-level `state` describes the overall compaction state.
 
 ### getReplicas
 

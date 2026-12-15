@@ -12,6 +12,7 @@ import {
   GetFlushAllStateReq,
   GetFlushAllStateResponse,
   GetQuerySegmentInfoReq,
+  SegmentState,
   GePersistentSegmentInfoReq,
   BatchUpdateManifestReq,
   InsertReq,
@@ -1844,16 +1845,19 @@ export class Data extends Collection {
   }
 
   /**
-   * Notifies Proxy to return segments information from data nodes.
+   * Get persistent segments and their direct compaction lineage. Milvus 3.0.2+
+   * supports explicit state filters and returns lineage and insert channels.
    *
    * @param {GetPersistentSegmentInfoReq} data - The request parameters.
    * @param {string} data.collectionName - The name of the collection to get segments info.
+   * @param {string} [data.dbName] - Database containing the collection. Defaults to the client's current database.
+   * @param [data.states] - Segment states to include. Omit or pass an empty array for the legacy filter (Flushing, Flushed, and Sealed).
    * @param {number} [data.timeout] - An optional duration of time in millisecond to allow for the RPC. If it is set to undefined, the client keeps waiting until the server responds or error occurs. Default is undefined.
    *
    * @returns {Promise<GetPersistentSegmentInfoResponse>} The result of the operation.
    * @returns {string} status.error_code - The error code of the operation.
    * @returns {string} status.reason - The reason for the error, if any.
-   * @returns {PersistentSegmentInfo[]} infos - The growing segments' information in data cluster.
+   * @returns {PersistentSegmentInfo[]} infos - The retained segments that match the requested states.
    *
    * @example
    * ```
@@ -1869,11 +1873,27 @@ export class Data extends Collection {
     if (!data || !data.collectionName) {
       throw new Error(ERROR_REASONS.COLLECTION_NAME_IS_REQUIRED);
     }
+    const { timeout, states, dbName, ...request } = data;
+    if (
+      states !== undefined &&
+      (!Array.isArray(states) ||
+        Array.from(states).some(
+          state => !Object.values(SegmentState).includes(state)
+        ))
+    ) {
+      throw new Error(
+        'The `states` property must contain valid segment states.'
+      );
+    }
     const res = await promisify(
       this.channelPool,
       'GetPersistentSegmentInfo',
-      data,
-      data.timeout || this.timeout
+      {
+        ...request,
+        dbName: dbName ?? this.metadata.get(METADATA.DATABASE),
+        states,
+      },
+      timeout || this.timeout
     );
     return res;
   }

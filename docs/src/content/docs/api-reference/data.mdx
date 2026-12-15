@@ -633,11 +633,13 @@ getQuerySegmentInfo(data: GetQuerySegmentInfoReq): Promise<GetQuerySegmentInfoRe
 
 ### getPersistentSegmentInfo
 
-Get segment information from data nodes.
+Get information about retained segments in a collection. Pass `collectionName` and, optionally, `dbName` and `timeout` in milliseconds. The database defaults to the client's current database.
 
 ```typescript
 getPersistentSegmentInfo(data: GePersistentSegmentInfoReq): Promise<GePersistentSegmentInfoResponse>
 ```
+
+Milvus 3.0.2 and later supports a `states` filter, such as `[SegmentState.Flushed, SegmentState.Dropped]`. Omit it or pass an empty array to include Flushing, Flushed, and Sealed segments. Each returned segment includes its `insert_channel` and `compaction_from`, an array of decimal string IDs of direct source segments. Dropped segment metadata remains available until server garbage collection.
 
 ## Load balancing
 

@@ -9,6 +9,8 @@ import {
 } from './Common';
 import {
   CompactionState,
+  CompactionTaskState,
+  CompactionType,
   DataType,
   LoadState,
   DataTypeMap,
@@ -219,7 +221,7 @@ export interface CompactReq extends collectionNameReq {
   majorCompaction?: boolean;
   partition_id?: number | string;
   channel?: string;
-  segment_ids?: number[];
+  segment_ids?: (number | string)[];
   l0Compaction?: boolean;
   target_size?: number | string;
 }
@@ -231,6 +233,8 @@ export interface GetCompactionStateReq extends GrpcTimeOut {
 export interface GetCompactionPlansReq extends GrpcTimeOut {
   compactionID: number | string;
 }
+
+export interface ListCompactionTasksReq extends collectionNameReq {}
 
 export interface GetReplicaReq extends GrpcTimeOut {
   collectionID: number | string;
@@ -295,9 +299,31 @@ export interface BatchDescribeCollectionResponse extends resStatusResponse {
   responses: DescribeCollectionResponse[];
 }
 
+export interface CompactionMergeInfo {
+  sources: string[];
+  /** Legacy first output segment. Use `targets` for all output segments. */
+  target: string;
+  /** Server-side compaction task ID. */
+  plan_id?: string;
+  trigger_id?: string;
+  collection_id?: string;
+  partition_id?: string;
+  channel?: string;
+  type?: CompactionType;
+  state?: CompactionTaskState;
+  failure_reason?: string;
+  targets?: string[];
+}
+
 export interface GetCompactionPlansResponse extends resStatusResponse {
   state: CompactionState;
-  mergeInfos: { sources: string[]; target: string }[];
+  mergeInfos: CompactionMergeInfo[];
+}
+
+export interface ListCompactionTasksResponse extends resStatusResponse {
+  /** Aggregate compaction state for the returned tasks. */
+  state: keyof typeof CompactionState;
+  mergeInfos: CompactionMergeInfo[];
 }
 
 export interface GetCompactionStateResponse extends resStatusResponse {
