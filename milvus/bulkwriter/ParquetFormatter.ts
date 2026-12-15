@@ -49,14 +49,17 @@ function parquetFieldDef(dt: DataType): Record<string, any> {
 }
 
 /** Helper to create a LIST schema field. */
-function listOf(elementType: string): Record<string, any> {
+function listOf(
+  elementType: string,
+  elementNullable = false
+): Record<string, any> {
   return {
     type: 'LIST',
     fields: {
       list: {
         repeated: true,
         fields: {
-          element: { type: elementType },
+          element: { type: elementType, optional: elementNullable },
         },
       },
     },
@@ -68,7 +71,39 @@ function listOfStruct(subFields: FieldType[]): Record<string, any> {
   const elementFields: Record<string, any> = {};
   for (const sf of subFields) {
     const sfDt = convertToDataType(sf.data_type);
-    elementFields[sf.name] = parquetFieldDef(sfDt);
+    if (sfDt === DataType.Array) {
+      if (sf.element_type === undefined) {
+        throw new Error(`Array sub-field "${sf.name}" requires element_type.`);
+      }
+      const leafType = convertToDataType(sf.element_type);
+      // Match the scalar leaves supported by Milvus Parquet import.
+      if (
+        ![
+          DataType.Bool,
+          DataType.Int8,
+          DataType.Int16,
+          DataType.Int32,
+          DataType.Int64,
+          DataType.Float,
+          DataType.Double,
+          DataType.VarChar,
+        ].includes(leafType)
+      ) {
+        throw new Error(
+          `Array sub-field "${sf.name}" requires a scalar element_type.`
+        );
+      }
+      const leaf = parquetFieldDef(leafType);
+      elementFields[sf.name] = {
+        ...listOf(leaf.type, sf.element_nullable),
+        optional: sf.nullable === true,
+      };
+    } else {
+      elementFields[sf.name] = {
+        ...parquetFieldDef(sfDt),
+        optional: sf.nullable === true,
+      };
+    }
   }
   return {
     type: 'LIST',
@@ -133,7 +168,10 @@ function buildParquetSchema(schema: BulkWriterSchema): ParquetSchema {
 
 /** Wrap an array as parquetjs LIST format: { list: [{ element: v }, ...] } */
 function wrapList(arr: any[]): { list: { element: any }[] } {
-  return { list: arr.map(v => ({ element: v })) };
+  if (!Array.isArray(arr) && !ArrayBuffer.isView(arr)) {
+    throw new Error('Expected an array or typed array for a Parquet list.');
+  }
+  return { list: Array.from(arr, element => ({ element })) };
 }
 
 /**
@@ -195,12 +233,26 @@ function normalizeForParquet(val: any, field: FieldType, dt: DataType): any {
         // Array<Struct> → normalize each struct's sub-field values
         const subFieldMap = new Map(field.fields.map(sf => [sf.name, sf]));
         return {
-          list: val.map((item: any) => {
+          list: Array.from(val, (item, index) => {
+            if (
+              item === null ||
+              typeof item !== 'object' ||
+              Array.isArray(item)
+            ) {
+              throw new Error(
+                `Field "${field.name}" at index ${index} must be a struct object.`
+              );
+            }
             const normalized: Record<string, any> = {};
             for (const [k, v] of Object.entries(item)) {
               const sf = subFieldMap.get(k);
               if (sf) {
                 const sfDt = convertToDataType(sf.data_type);
+                if (sfDt === DataType.Array && v != null && !Array.isArray(v)) {
+                  throw new Error(
+                    `Array sub-field "${sf.name}" must be an array.`
+                  );
+                }
                 normalized[k] = normalizeForParquet(v, sf, sfDt);
               } else {
                 normalized[k] = v;
@@ -212,7 +264,7 @@ function normalizeForParquet(val: any, field: FieldType, dt: DataType): any {
       }
       // Array<Int64> → elements need BigInt conversion
       if (et === DataType.Int64 && Array.isArray(val)) {
-        return wrapList(val.map((v: any) => BigInt(v)));
+        return wrapList(Array.from(val, v => (v == null ? null : BigInt(v))));
       }
       // Array<scalar>
       if (Array.isArray(val)) {
