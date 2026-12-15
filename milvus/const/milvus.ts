@@ -47,6 +47,38 @@ export enum CompactionState {
   Completed = 2,
 }
 
+/** Compaction task states returned by the default gRPC loader. */
+export enum CompactionTaskState {
+  Unknown = 'CompactionTaskStateUnknown',
+  Executing = 'CompactionTaskStateExecuting',
+  Pipelining = 'CompactionTaskStatePipelining',
+  Completed = 'CompactionTaskStateCompleted',
+  Failed = 'CompactionTaskStateFailed',
+  Timeout = 'CompactionTaskStateTimeout',
+  Analyzing = 'CompactionTaskStateAnalyzing',
+  Indexing = 'CompactionTaskStateIndexing',
+  /** Cleanup alone does not indicate whether the task succeeded. */
+  Cleaned = 'CompactionTaskStateCleaned',
+  MetaSaved = 'CompactionTaskStateMetaSaved',
+  Statistic = 'CompactionTaskStateStatistic',
+}
+
+/** Compaction task types returned by the default gRPC loader. */
+export enum CompactionType {
+  Undefined = 'CompactionTypeUndefined',
+  Merge = 'CompactionTypeMerge',
+  Mix = 'CompactionTypeMix',
+  Single = 'CompactionTypeSingle',
+  Minor = 'CompactionTypeMinor',
+  Major = 'CompactionTypeMajor',
+  Level0Delete = 'CompactionTypeLevel0Delete',
+  Clustering = 'CompactionTypeClustering',
+  Sort = 'CompactionTypeSort',
+  PartitionKeySort = 'CompactionTypePartitionKeySort',
+  ClusteringPartitionKeySort = 'CompactionTypeClusteringPartitionKeySort',
+  BumpSchemaVersion = 'CompactionTypeBumpSchemaVersion',
+}
+
 // import state enum
 export enum ImportState {
   ImportPending = 'ImportPending', // Task is in pending list
