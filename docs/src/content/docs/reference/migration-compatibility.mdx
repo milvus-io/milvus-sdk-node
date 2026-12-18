@@ -3,7 +3,7 @@ title: 'Migration & Compatibility'
 description: 'Check Milvus Node.js SDK and server compatibility, review breaking changes, and plan upgrades.'
 ---
 
-SDK **3.0.11** is tested with Milvus **3.0.6**. SDK 3.x supports core operations on compatible Milvus 2.x deployments and Zilliz Cloud. Check your server version before relying on features introduced in Milvus 3.0.
+SDK **3.0.12** is tested with Milvus **3.0.7**. SDK 3.x supports core operations on compatible Milvus 2.x deployments and Zilliz Cloud. Check your server version before relying on features introduced in Milvus 3.0.
 
 ## Version Compatibility
 
@@ -11,7 +11,7 @@ SDK **3.0.11** is tested with Milvus **3.0.6**. SDK 3.x supports core operations
 
 | Milvus version |            Node SDK version             | Installation                               |
 | :------------: | :-------------------------------------: | :----------------------------------------- |
-|    v3.0.0+     | 3.0.x (3.0.11 tested with Milvus 3.0.6) | `yarn add @zilliz/milvus2-sdk-node@3`      |
+|    v3.0.0+     | 3.0.x (3.0.12 tested with Milvus 3.0.7) | `yarn add @zilliz/milvus2-sdk-node@3`      |
 |    v2.6.0+     |                 v2.6.x                  | `yarn add @zilliz/milvus2-sdk-node@2.6`    |
 |    v2.5.0+     |                 v2.5.x                  | `yarn add @zilliz/milvus2-sdk-node@2.5.12` |
 |    v2.4.0+     |                 v2.4.9                  | `yarn add @zilliz/milvus2-sdk-node@2.4.9`  |
@@ -22,6 +22,13 @@ SDK **3.0.11** is tested with Milvus **3.0.6**. SDK 3.x supports core operations
 
 - **Minimum**: Node.js 18+
 - **Recommended**: A currently supported Node.js LTS release
+
+## Upgrading to SDK 3.0.12
+
+- Upgrade **every serving Proxy** to Milvus 3.0.7 or later before enabling [conditional upserts](/milvus-sdk-node/operations/data-operations-insert/#conditional-upsert). Older proxies can ignore the condition and overwrite a newer row.
+- Milvus 3.0.7+ supports mapping external StructArray parents to Arrow columns and returning REST float vectors as Base64. The default REST output remains numeric arrays.
+- For gRPC compression, choose an encoding supported by the endpoint. Zstd requires native support in Node.js 22.15+, 23.8+, or 24+. Compression is off by default.
+- Check `status` when a search returns no hits. Handle rejections from `await client.searchIterator(...)` if the initial count or collection lookup fails. A successful zero count still yields no batches.
 
 ## Checking Versions
 

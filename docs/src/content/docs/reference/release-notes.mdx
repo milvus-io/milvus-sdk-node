@@ -3,7 +3,18 @@ title: 'Release Notes'
 description: 'Review Milvus Node.js SDK changes by version, including new features, fixes, and server compatibility notes.'
 ---
 
-These docs cover **SDK 3.0.11**, tested with **Milvus 3.0.6**. Check [Migration & Compatibility](/milvus-sdk-node/reference/migration-compatibility/) for server requirements.
+These docs cover **SDK 3.0.12**, tested with **Milvus 3.0.7**. Check [Migration & Compatibility](/milvus-sdk-node/reference/migration-compatibility/) for server requirements.
+
+## 3.0.12
+
+- [Conditional upserts](/milvus-sdk-node/operations/data-operations-insert/#conditional-upsert) compare an incoming integer version with the stored value. Use `write_condition` over gRPC or `writeCondition` over REST. **All serving proxies must run Milvus 3.0.7+** to enforce the condition.
+- Set `grpcCompression` to `gzip` or `zstd` on compatible endpoints. Zstd requires a Node.js runtime with native Zstd support. On Milvus 3.0.7+, `HttpClient` can return float vectors as Base64.
+- `createCollection()` lets the server decide whether a schema without vector fields is supported. On Milvus 3.0.7+, an external StructArray parent can map to a top-level Arrow column.
+- Use `listCompactionTasks()` and segment metadata to trace compaction inputs and outputs on Milvus 3.0.2+. Set `priority` to `low` or `high` when loading collections and partitions on Milvus 2.6.0+.
+- Ordinary gRPC search forwards `group_by_fields` for multi-field grouping. Parquet bulk writes preserve nullable StructArray children, nested arrays, and Int64 precision.
+- Vector, ID, and hybrid searches return the original server status when collection lookup fails. `searchIterator()` rejects on setup failure so callers can distinguish a missing collection from an empty one.
+
+[Full 3.0.12 changelog](https://github.com/milvus-io/milvus-sdk-node/compare/v3.0.11...v3.0.12)
 
 ## 3.0.11
 
