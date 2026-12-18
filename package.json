@@ -2,7 +2,7 @@
   "name": "@zilliz/milvus2-sdk-node",
   "author": "Zilliz",
   "milvusVersion": "v3.0.7",
-  "version": "3.0.11",
+  "version": "3.0.12",
   "main": "dist/milvus",
   "types": "dist/milvus/index.d.ts",
   "files": [

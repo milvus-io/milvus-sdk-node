@@ -1,6 +1,6 @@
 # @zilliz/milvus2-sdk-node
 
-> Official Node.js/TypeScript SDK for Milvus and Zilliz Cloud vector databases. Use it for semantic search, RAG retrieval, recommendation, hybrid dense+sparse retrieval, metadata filtering, and collection/index/user/resource management. SDK `3.0.10` is tested with Milvus `3.0.6`. It requires Node.js 18+ and is licensed under Apache-2.0.
+> Official Node.js/TypeScript SDK for Milvus and Zilliz Cloud vector databases. Use it for semantic search, RAG retrieval, recommendation, hybrid dense+sparse retrieval, metadata filtering, and collection/index/user/resource management. SDK `3.0.12` is tested with Milvus `3.0.7`. It requires Node.js 18+ and is licensed under Apache-2.0.
 
 ## Install
 
@@ -50,7 +50,7 @@ const httpClient = new HttpClient({
 
 | Milvus version | Recommended SDK                                               |
 | -------------- | ------------------------------------------------------------- |
-| v3.0.0+        | `@zilliz/milvus2-sdk-node@3` (3.0.10 tested with Milvus 3.0.6) |
+| v3.0.0+        | `@zilliz/milvus2-sdk-node@3` (3.0.12 tested with Milvus 3.0.7) |
 | v2.6.0+        | `@zilliz/milvus2-sdk-node@2.6` for a matching 2.x release     |
 | v2.5.0+        | `@zilliz/milvus2-sdk-node@2.5.12`                             |
 | v2.4.0+        | `@zilliz/milvus2-sdk-node@2.4.9`                              |
@@ -708,6 +708,17 @@ try {
 ## Full API Reference
 
 See the [SDK API reference](https://milvus-io.github.io/milvus-sdk-node/api-reference/) for current method signatures and examples. The source lives under `milvus/`.
+
+## SDK 3.0.12
+
+- Conditional upserts compare integer versions using `write_condition` (gRPC) or `writeCondition` (REST). All serving proxies must run Milvus 3.0.7+ or the condition can be ignored.
+- Use `grpcCompression` for gzip or native Zstd compression. On Milvus 3.0.7+, use `floatVectorEncoding: 'base64'` for REST float vector output and `external_field` for external StructArray parent columns.
+- Use `priority` to load collections and partitions on Milvus 2.6.0+. Inspect compaction history with `listCompactionTasks()` on Milvus 3.0.2+.
+- Ordinary gRPC search accepts `group_by_fields`. Check the returned status for collection lookup errors. Handle setup errors when awaiting `searchIterator()`.
+
+## SDK 3.0.11
+
+- On Milvus 3.0.6+, use `addCollectionField()` with a `parent[child]` field name to add a nullable child to an existing StructArray.
 
 ## SDK 3.0.10
 
