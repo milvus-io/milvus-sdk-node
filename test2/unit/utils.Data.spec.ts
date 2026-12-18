@@ -572,6 +572,38 @@ describe('utils/Data', () => {
     }
   );
 
+  it('rejects search iterator setup when describe fails after a successful zero count', async () => {
+    const client = new MilvusClient({
+      address: 'localhost:19530',
+      __SKIP_CONNECT__: true,
+    });
+    jest.spyOn(client, 'count').mockResolvedValue({
+      status: { error_code: ErrorCode.SUCCESS, reason: '' },
+      data: 0,
+    } as any);
+    const status = {
+      error_code: ErrorCode.CollectionNotExists,
+      code: 100,
+      reason: 'collection dropped after count',
+    };
+    jest.spyOn(client, 'describeCollection').mockResolvedValue({
+      status,
+      schema: null,
+    } as any);
+
+    await expect(
+      client.searchIterator({
+        collection_name: 'test_collection',
+        data: [7, 0],
+        batchSize: 1,
+      })
+    ).rejects.toMatchObject({
+      message: status.reason,
+      code: status.code,
+      status,
+    });
+  });
+
   it('should forward cluster_id through search iterator requests', async () => {
     const client = new MilvusClient({
       address: 'localhost:19530',

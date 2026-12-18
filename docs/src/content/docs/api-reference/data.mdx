@@ -284,6 +284,8 @@ Check `status.error_code` before using `data`. When the server rejects the query
 
 Perform vector, text, search-by-primary-key, or hybrid search. `hybridSearch` is an alias of `search` with `HybridSearchReq`.
 
+Check `status` before interpreting empty results. If Milvus cannot describe the collection, the SDK returns the server's `status` and an empty `results` array. For a missing collection, `status.code` is `100` and `status.reason` identifies the collection.
+
 ```typescript
 search<T extends SearchReq | SearchSimpleReq | HybridSearchReq>(params: T): Promise<SearchResults<T>>
 hybridSearch(data: HybridSearchReq): Promise<SearchResults<HybridSearchReq>> // alias
@@ -467,7 +469,7 @@ interface SearchResultData {
 
 ## searchIterator
 
-Iterate search results by batch.
+Iterate search results by batch. If the initial count or collection lookup fails, `await client.searchIterator(...)` rejects with an error that includes the server's `code` and full `status`. A successful count of zero yields no batches.
 
 ```typescript
 searchIterator(data: SearchIteratorReq): Promise<AsyncIterable<SearchResultData[]>>

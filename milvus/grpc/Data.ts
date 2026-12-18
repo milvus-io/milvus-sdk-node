@@ -137,6 +137,31 @@ const hasElementFilterExpression = (expr: string): boolean => {
   return false;
 };
 
+function emptySearchResult(
+  collection_name: string,
+  status: ResStatus,
+  results?: SearchRes['results']
+) {
+  return {
+    status,
+    results: [],
+    recalls: [],
+    session_ts: -1,
+    collection_name,
+    search_iterator_v2_results: results && results.search_iterator_v2_results,
+    _search_iterator_v2_results: results && results._search_iterator_v2_results,
+  };
+}
+
+function checkSearchIteratorStatus(status: ResStatus) {
+  if (status.error_code !== ErrorCode.SUCCESS) {
+    throw Object.assign(new Error(status.reason), {
+      code: status.code,
+      status,
+    });
+  }
+}
+
 export class Data extends Collection {
   /**
    * Upsert data into Milvus. Use `field_ops` with `PATH_REPLACE` to replace
@@ -897,7 +922,7 @@ export class Data extends Collection {
    *
    * @param {number} [params.timeout] - An optional duration of time in milliseconds to allow for the RPC. If it is set to undefined, the client keeps waiting until the server responds or error occurs. Default is undefined.
    *
-   * @returns {Promise<SearchResults<T>>} The result of the operation.
+   * @returns {Promise<SearchResults<T>>} A failed collection lookup returns its status and empty results.
    * @returns {string} status.error_code - The error code of the operation.
    * @returns {string} status.reason - The reason for the error, if any.
    * @returns {DetermineResultsType<T>} results - Array of search results, type depends on input parameters.
@@ -948,6 +973,9 @@ export class Data extends Collection {
     const collectionInfo = await this.describeCollection(
       describeCollectionRequest
     );
+    if (collectionInfo.status.error_code !== ErrorCode.SUCCESS) {
+      return emptySearchResult(params.collection_name, collectionInfo.status);
+    }
 
     // build search params
     const { request, nq, round_decimal, isHybridSearch, hasFunctionChains } =
@@ -968,26 +996,15 @@ export class Data extends Collection {
     const hasSearchAggregation =
       'search_aggregation' in params && !!params.search_aggregation;
 
-    // if search failed
-    // if nothing returned
-    // return empty with status
     if (
       originSearchResult.status.error_code !== ErrorCode.SUCCESS ||
       (originSearchResult.results.scores.length === 0 && !hasSearchAggregation)
     ) {
-      return {
-        status: originSearchResult.status,
-        results: [],
-        recalls: [],
-        session_ts: -1,
-        collection_name: params.collection_name,
-        search_iterator_v2_results:
-          originSearchResult.results &&
-          originSearchResult.results.search_iterator_v2_results,
-        _search_iterator_v2_results:
-          originSearchResult.results &&
-          originSearchResult.results._search_iterator_v2_results,
-      };
+      return emptySearchResult(
+        params.collection_name,
+        originSearchResult.status,
+        originSearchResult.results
+      );
     }
 
     // build final results array
@@ -1023,6 +1040,10 @@ export class Data extends Collection {
     };
   }
 
+  /**
+   * Iterate search results in batches.
+   * @throws An Error with the server code and status if count or collection lookup fails.
+   */
   async searchIterator(param: SearchIteratorReq): Promise<any> {
     const client = this;
 
@@ -1037,11 +1058,13 @@ export class Data extends Collection {
       })
     );
 
-    // get collection Info
+    checkSearchIteratorStatus(count.status);
+
     const collectionInfo = await this.describeCollection({
       collection_name: param.collection_name,
       db_name: param.db_name,
     });
+    checkSearchIteratorStatus(collectionInfo.status);
 
     // if limit not set, set it to count
     if (!param.limit || param.limit === NO_LIMIT) {
@@ -1094,9 +1117,7 @@ export class Data extends Collection {
               );
 
               // a failed search has no iterator token: report the server's reason
-              if (batchRes.status.error_code !== ErrorCode.SUCCESS) {
-                throw new Error(batchRes.status.reason);
-              }
+              checkSearchIteratorStatus(batchRes.status);
 
               // update current total and batch size
               currentTotal += batchRes.results.length;
