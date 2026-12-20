@@ -1054,6 +1054,7 @@ export class Data extends Collection {
         collection_name: param.collection_name,
         expr: param.expr || param.filter || '',
         db_name: param.db_name,
+        // Zilliz Cloud only. Route the count query to a target cluster.
         cluster_id: param.cluster_id,
       })
     );
@@ -1091,6 +1092,7 @@ export class Data extends Collection {
     // search iterator special params
     const params: any = {
       ...param.params,
+      // Zilliz Cloud only. Route search iterator requests to a target cluster.
       ...(param.cluster_id ? { [CLUSTER_ID]: param.cluster_id } : {}),
       [ITERATOR_FIELD]: true,
       [ITER_SEARCH_V2_KEY]: true,
@@ -1190,6 +1192,7 @@ export class Data extends Collection {
         collection_name: data.collection_name,
         expr: userExpr,
         db_name: data.db_name,
+        // Zilliz Cloud only. Route the count query to a target cluster.
         cluster_id: data.cluster_id,
       })
     );
@@ -1484,6 +1487,7 @@ export class Data extends Collection {
     }
 
     // Execute the query and get the results
+    // Zilliz Cloud only. Route query requests to a target cluster.
     if (data.cluster_id) {
       queryParams[CLUSTER_ID] = data.cluster_id;
     }

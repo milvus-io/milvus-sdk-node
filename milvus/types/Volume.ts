@@ -1,3 +1,6 @@
+/**
+ * Zilliz Cloud only. Request and response types for Zilliz Cloud volumes.
+ */
 import { FetchOptions, HttpBaseResponse } from './Http';
 
 export enum VolumeType {
