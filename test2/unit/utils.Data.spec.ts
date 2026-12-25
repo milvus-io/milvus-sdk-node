@@ -1217,7 +1217,8 @@ describe('utils/Data', () => {
   const captureInsertField = async (
     vectorType: DataType,
     rows: any[],
-    dim = 2
+    dim = 2,
+    nullable = true
   ) => {
     const client = new MilvusClient({
       address: 'localhost:19530',
@@ -1241,7 +1242,7 @@ describe('utils/Data', () => {
             name: 'vector',
             data_type: vectorType,
             dim: String(dim),
-            nullable: true,
+            nullable,
             element_type: DataType.None,
           },
         ],
@@ -1280,6 +1281,86 @@ describe('utils/Data', () => {
       (field: any) => field.field_name === 'vector'
     );
   };
+
+  it('keeps packed non-nullable vectors flat across rows on the wire', async () => {
+    const rows = [
+      [1, 2],
+      [3, 4],
+    ];
+    const float = await captureInsertField(
+      DataType.FloatVector,
+      rows,
+      2,
+      false
+    );
+    const binary = await captureInsertField(
+      DataType.BinaryVector,
+      rows,
+      16,
+      false
+    );
+    const method = getGRPCService(
+      { serviceName: 'milvus.proto.milvus.MilvusService' },
+      LOADER_OPTIONS
+    ).service.Insert;
+    const decoded = method.requestDeserialize(
+      method.requestSerialize({ fields_data: [float, binary] })
+    );
+    for (const field of decoded.fields_data) {
+      expect(field.valid_data).toEqual([]);
+      expect(processVectorData(field)).toEqual(rows);
+    }
+  });
+
+  it('splits vector views into independent arrays and rejects invalid strides', () => {
+    const values = new Float32Array([0, 1, 2, 3, 4, 5]);
+    const vectors = {
+      data: 'float_vector',
+      dim: '2',
+      float_vector: { data: values.subarray(1, 5) },
+    };
+    const result = processVectorData({ vectors });
+    values.fill(0);
+    expect(result).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+    for (const dim of [0, -1, 1.5]) {
+      expect(() => processVectorData({ vectors: { ...vectors, dim } })).toThrow(
+        'Invalid float_vector dimension'
+      );
+    }
+  });
+
+  it('preserves special field names as own properties of independent query rows', async () => {
+    const client = new MilvusClient({
+      address: 'localhost:19530',
+      __SKIP_CONNECT__: true,
+    });
+    const fields_data = ['id', '__proto__', 'constructor', 'length'].map(
+      field_name => ({
+        field_name,
+        scalars: { data: 'long_data', long_data: { data: ['1', '2'] } },
+      })
+    );
+    (client as any).channelPool = {
+      acquire: jest.fn().mockResolvedValue({
+        Query: (_req: any, _opts: any, cb: any) =>
+          cb(null, { status: { error_code: 'Success' }, fields_data }),
+      }),
+      release: jest.fn(),
+    };
+    const { data } = await client.query({
+      collection_name: 'test_collection',
+      expr: 'id > 0',
+    });
+    expect(data[0]).not.toBe(data[1]);
+    for (const [index, row] of data.entries()) {
+      expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
+      expect(Object.keys(row)).toEqual(fields_data.map(f => f.field_name));
+      expect(row['__proto__']).toBe(String(index + 1));
+    }
+  });
 
   it('should encode nullable float vectors with valid_data and dense payload', async () => {
     const vectorField = await captureInsertField(DataType.FloatVector, [
