@@ -40,8 +40,7 @@ import {
   QueryReq,
   GetReq,
   DeleteReq,
-  DeleteByIdsReq,
-  DeleteByFilterReq,
+  collectionNameReq,
   QueryRes,
   SearchReq,
   SearchRes,
@@ -840,27 +839,28 @@ export class Data extends Collection {
     );
   }
 
+  private async primaryKeyExpression(
+    data: collectionNameReq,
+    ids: (string | number)[]
+  ) {
+    const description = await this.describeCollection(data);
+    const name = await this.getPkFieldName(data, description);
+    const type = await this.getPkFieldType(data, description);
+    const values =
+      DataTypeMap[type] === DataType.VarChar
+        ? JSON.stringify(ids.map(String))
+        : `[${ids.join(',')}]`;
+    return `${name} in ${values}`;
+  }
+
   private async _delete(data: DeleteReq): Promise<MutationResult> {
     if (!data || !data.collection_name) {
       throw new Error(ERROR_REASONS.COLLECTION_NAME_IS_REQUIRED);
     }
 
-    const pkField = await this.getPkFieldName(data);
-    const pkFieldType = await this.getPkFieldType(data);
-
-    let expr = '';
-
-    // generate expr by different type of pk
-    if ((data as DeleteByIdsReq).ids) {
-      expr =
-        DataTypeMap[pkFieldType] === DataType.VarChar
-          ? `${pkField} in ${JSON.stringify((data as DeleteByIdsReq).ids.map(String))}`
-          : `${pkField} in [${(data as DeleteByIdsReq).ids.join(',')}]`;
-    }
-
-    // if filter exist use filter;
-    if ((data as DeleteByFilterReq).filter) {
-      expr = (data as DeleteByFilterReq).filter;
+    let expr = 'filter' in data ? data.filter : '';
+    if (!expr && 'ids' in data && data.ids) {
+      expr = await this.primaryKeyExpression(data, data.ids);
     }
     const req = { ...data, expr } as any;
 
@@ -1464,23 +1464,10 @@ export class Data extends Collection {
       queryParams.order_by_fields = orderByFields;
     }
 
-    // id in expression
-    let primaryKeyInIdsExpression = '';
-
-    // if we have ids
-    if (data.ids && data.ids.length > 0) {
-      const pkField = await this.getPkFieldName(data);
-      const pkFieldType = await this.getPkFieldType(data);
-
-      // generate expr by different type of pk
-      primaryKeyInIdsExpression =
-        DataTypeMap[pkFieldType] === DataType.VarChar
-          ? `${pkField} in ${JSON.stringify(data.ids.map(String))}`
-          : `${pkField} in [${data.ids.join(',')}]`;
-    }
-
-    // filter > expr or empty > ids
-    data.expr = data.filter || data.expr || primaryKeyInIdsExpression;
+    data.expr =
+      data.filter ||
+      data.expr ||
+      (data.ids?.length ? await this.primaryKeyExpression(data, data.ids) : '');
 
     // if exprValues exist, format it
     if (data.exprValues) {

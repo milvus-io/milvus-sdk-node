@@ -74,6 +74,37 @@ describe(`utils/grpc`, () => {
     return { nextCall, retryListener };
   };
 
+  it('skips serialization of requests, retries and responses until debug is enabled', () => {
+    jest.useFakeTimers();
+    const enabled = jest.spyOn(logger, 'isDebugEnabled').mockReturnValue(false);
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
+    const toJSON = jest.fn(() => 'payload');
+    try {
+      const { retryListener } = createRetryCall('Search', { toJSON }, 1);
+      retryListener.onReceiveMessage({ toJSON }, jest.fn());
+      retryListener.onReceiveStatus(
+        { code: grpcStatus.UNAVAILABLE, details: 'retry', toJSON },
+        jest.fn()
+      );
+      jest.runOnlyPendingTimers();
+      retryListener.onReceiveStatus(
+        { code: grpcStatus.OK, details: '' },
+        jest.fn()
+      );
+      expect(toJSON).not.toHaveBeenCalled();
+      enabled.mockReturnValue(true);
+      const { retryListener: listener } = createRetryCall('Search', { toJSON });
+      listener.onReceiveMessage({ toJSON }, jest.fn());
+      listener.onReceiveStatus({ code: grpcStatus.OK, details: '' }, jest.fn());
+      expect(toJSON).toHaveBeenCalledTimes(2);
+      expect(debug).toHaveBeenCalledWith(expect.stringContaining('payload'));
+    } finally {
+      enabled.mockRestore();
+      debug.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it.each([
     grpcStatus.UNAVAILABLE,
     grpcStatus.UNIMPLEMENTED,
@@ -121,6 +152,7 @@ describe(`utils/grpc`, () => {
     'RestoreRBAC',
   ])('should omit %s payloads from initial and retry logs', methodName => {
     jest.useFakeTimers();
+    const enabled = jest.spyOn(logger, 'isDebugEnabled').mockReturnValue(true);
     const debug = jest.spyOn(logger, 'debug').mockImplementation(() => logger);
     try {
       const request = {
@@ -171,6 +203,7 @@ describe(`utils/grpc`, () => {
       );
       expect(messageNext).toHaveBeenCalledWith(response);
     } finally {
+      enabled.mockRestore();
       debug.mockRestore();
       jest.useRealTimers();
     }

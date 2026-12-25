@@ -233,6 +233,11 @@ const EXTERNAL_COLLECTION_ALTER_SCHEMA_UNSUPPORTED =
  * @see [collection operation examples](https://github.com/milvus-io/milvus-sdk-node/blob/main/example/Collection.ts)
  */
 export class Collection extends Database {
+  private readonly pendingDescriptions = new Map<
+    string,
+    { shareable: boolean; result: Promise<DescribeCollectionResponse> }
+  >();
+
   // LRU cache for describe collection
   protected collectionInfoCache = new LRUCache<
     string,
@@ -240,7 +245,7 @@ export class Collection extends Database {
   >({
     max: 256,
 
-    // how long to live in ms, 12h
+    // Cache descriptions for 12 minutes.
     ttl: 1000 * 60 * 12,
 
     // return stale items before removing from cache?
@@ -257,7 +262,9 @@ export class Collection extends Database {
   }
 
   private invalidateCollectionInfo(data: collectionNameReq): void {
-    this.collectionInfoCache.delete(this.getCollectionInfoCacheKey(data));
+    const key = this.getCollectionInfoCacheKey(data);
+    this.pendingDescriptions.delete(key);
+    this.collectionInfoCache.delete(key);
   }
 
   private async callAlterCollectionSchema(
@@ -889,30 +896,47 @@ export class Collection extends Database {
 
     const key = this.getCollectionInfoCacheKey(data);
 
-    // if we have cache return cache data
-    if (this.collectionInfoCache.has(key) && data.cache === true) {
-      return Promise.resolve(this.collectionInfoCache.get(key)!);
+    if (data.cache === true) {
+      const cached = this.collectionInfoCache.get(key);
+      if (cached) return cached;
     }
 
-    // get new data
-    const promise = await promisify(
+    // Explicit refreshes, deadlines and request metadata belong to the caller.
+    const shareable =
+      data.cache === true &&
+      data.timeout === undefined &&
+      !data.cluster_id &&
+      !extractRequestMetadata(data);
+    const pending = this.pendingDescriptions.get(key);
+    if (shareable && pending?.shareable) return pending.result;
+
+    const result = promisify(
       this.channelPool,
       'DescribeCollection',
       data,
       data.timeout || this.timeout
+    ).then(response =>
+      response.status.error_code === ErrorCode.SUCCESS
+        ? formatDescribedCol(response)
+        : response
     );
-
-    // check if collection exists before formatting
-    if (promise.status.error_code !== ErrorCode.SUCCESS) {
-      return promise;
+    const lookup = { shareable, result };
+    this.pendingDescriptions.set(key, lookup);
+    try {
+      const description = await result;
+      // A later refresh or schema mutation supersedes this lookup.
+      if (
+        this.pendingDescriptions.get(key) === lookup &&
+        description.status.error_code === ErrorCode.SUCCESS
+      ) {
+        this.collectionInfoCache.set(key, description);
+      }
+      return description;
+    } finally {
+      if (this.pendingDescriptions.get(key) === lookup) {
+        this.pendingDescriptions.delete(key);
+      }
     }
-
-    const results = formatDescribedCol(promise);
-
-    // update cache
-    this.collectionInfoCache.set(key, results);
-
-    return results;
   }
 
   /**
