@@ -979,7 +979,11 @@ export class Data extends Collection {
 
     // build search params
     const { request, nq, round_decimal, isHybridSearch, hasFunctionChains } =
-      buildSearchRequest(params, collectionInfo, this.milvusProto);
+      buildSearchRequest(
+        params,
+        collectionInfo,
+        this.protocol.placeholderGroup
+      );
 
     // if db_name exist, pass it to the request
     if (params.db_name) {

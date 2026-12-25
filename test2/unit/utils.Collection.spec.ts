@@ -1,5 +1,10 @@
+import path from 'path';
+import protobuf from 'protobufjs';
 import { status as grpcStatus } from '@grpc/grpc-js';
 import {
+  CreateCollectionWithFieldsReq,
+  formatCollectionSchema,
+  formatFieldSchema,
   DataType,
   DEFAULT_DB,
   ErrorCode,
@@ -13,6 +18,13 @@ import {
 } from '../../milvus';
 
 type RpcCallback = (error: any, response?: any) => void;
+
+const legacyRoot = protobuf.loadSync(
+  path.resolve(__dirname, '../../proto/proto/milvus.proto')
+);
+const legacyFieldType = legacyRoot.lookupType(
+  'milvus.proto.schema.FieldSchema'
+);
 
 const COLLECTION_NAME = 'schema_alter_collection';
 
@@ -61,6 +73,7 @@ const failWith =
 
 const createTestClient = () => {
   const rpcClient = {
+    CreateCollection: jest.fn(),
     AlterCollectionSchema: jest.fn(),
     AddCollectionField: jest.fn(),
     AddCollectionFunction: jest.fn(),
@@ -131,6 +144,77 @@ describe('portable snapshot requests', () => {
   });
 });
 
+describe('collection schema serialization', () => {
+  it.each([true, false])(
+    'preserves schema bytes with StructArray nullable=%s',
+    async nullable => {
+      const { client, rpcClient } = createTestClient();
+      rpcClient.CreateCollection.mockImplementation(respondWith(successStatus));
+      const request: CreateCollectionWithFieldsReq = {
+        collection_name: COLLECTION_NAME,
+        enable_dynamic_field: true,
+        file_resource_ids: ['9007199254740993'],
+        fields: [
+          {
+            name: 'id',
+            data_type: 'Int64',
+            is_primary_key: true,
+            autoID: true,
+          },
+          {
+            name: 'text',
+            data_type: DataType.VarChar,
+            max_length: 128,
+            enable_analyzer: true,
+          },
+          { name: 'sparse_vector', data_type: DataType.SparseFloatVector },
+          { name: 'visible', data_type: 'Bool', default_value: false },
+          {
+            name: 'items',
+            data_type: 'Array',
+            element_type: 'Struct',
+            max_capacity: 6,
+            nullable,
+            fields: [
+              {
+                name: 'caption',
+                data_type: 'VarChar',
+                max_length: 15,
+                nullable: true,
+              },
+              { name: 'v', data_type: DataType.FloatVector, dim: 4 },
+              {
+                name: 'tags',
+                data_type: 'Array',
+                element_type: 'VarChar',
+                type_params: { max_capacity: '4', max_length: '32' },
+                element_nullable: true,
+              },
+            ],
+          },
+        ],
+        functions: [bm25Function],
+      };
+      await client.createCollection(request);
+      const collection = legacyRoot.lookupType(
+        'milvus.proto.schema.CollectionSchema'
+      );
+      const expected = formatCollectionSchema(request, {
+        fieldSchemaType: legacyFieldType,
+        functionSchemaType: legacyRoot.lookupType(
+          'milvus.proto.schema.FunctionSchema'
+        ),
+        structArrayFieldSchemaType: legacyRoot.lookupType(
+          'milvus.proto.schema.StructArrayFieldSchema'
+        ),
+      });
+      expect(rpcClient.CreateCollection.mock.calls[0][0].schema).toEqual(
+        collection.encode(collection.create(expected)).finish()
+      );
+    }
+  );
+});
+
 describe('collection schema alteration', () => {
   describe('addCollectionField', () => {
     it.each([false, true])(
@@ -161,11 +245,8 @@ describe('collection schema alteration', () => {
                 nullable: true,
               },
         });
-        const schemaType = (client as any).schemaProto.lookupType(
-          (client as any).protoInternalPath.fieldSchema
-        );
-        const schema = schemaType.toObject(
-          schemaType.decode(
+        const schema = legacyFieldType.toObject(
+          legacyFieldType.decode(
             rpcClient.AddCollectionField.mock.calls[0][0].schema
           )
         );
@@ -446,12 +527,25 @@ describe('collection schema alteration', () => {
       expect(legacyRequest).toEqual(
         expect.objectContaining({ collection_name: COLLECTION_NAME })
       );
-      expect(legacyRequest.schema).toBeInstanceOf(Uint8Array);
-      const fieldSchemaType = (client as any).schemaProto.lookupType(
-        (client as any).protoInternalPath.fieldSchema
+      // Alter uses explicit defaults. The fallback embeds only the fields
+      // supplied to the legacy encoder, even after an unsuccessful alter.
+      expect(
+        rpcClient.AlterCollectionSchema.mock.calls[0][0].action.add_request
+          .field_infos[0].field_schema
+      ).toMatchObject({
+        description: '',
+        element_nullable: false,
+        is_dynamic: false,
+        state: 0,
+      });
+      const expected = formatFieldSchema(field, {
+        fieldSchemaType: legacyFieldType,
+      });
+      expect(legacyRequest.schema).toEqual(
+        legacyFieldType.encode(expected).finish()
       );
-      const decoded = fieldSchemaType.toObject(
-        fieldSchemaType.decode(legacyRequest.schema),
+      const decoded = legacyFieldType.toObject(
+        legacyFieldType.decode(legacyRequest.schema),
         { longs: String }
       );
       expect(decoded.defaultValue).toEqual({
@@ -561,11 +655,8 @@ describe('collection schema alteration', () => {
       expect(rpcClient.AlterCollectionSchema).toHaveBeenCalledTimes(1);
       expect(rpcClient.AddCollectionField).toHaveBeenCalledTimes(1);
       const legacyRequest = rpcClient.AddCollectionField.mock.calls[0][0];
-      const fieldSchemaType = (client as any).schemaProto.lookupType(
-        (client as any).protoInternalPath.fieldSchema
-      );
-      const decoded = fieldSchemaType.toObject(
-        fieldSchemaType.decode(legacyRequest.schema),
+      const decoded = legacyFieldType.toObject(
+        legacyFieldType.decode(legacyRequest.schema),
         { longs: String }
       );
       expect(decoded).toEqual(

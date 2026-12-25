@@ -1,8 +1,7 @@
-import { Options, fromJSON } from '@grpc/proto-loader';
+import { Options } from '@grpc/proto-loader';
 import {
   loadPackageDefinition,
   ServiceClientConstructor,
-  GrpcObject,
   Listener,
   InterceptingCall,
   StatusObject,
@@ -21,8 +20,7 @@ interface Carrier {
 }
 import { DEFAULT_DB, METADATA } from '../const';
 import sdkInfo from '../../sdk.json';
-import milvusProtoJson from '../proto-json/milvus';
-import { INamespace } from 'protobufjs';
+import { loadDefinition, lookupService } from '../grpc/Protocol';
 
 interface IServiceDetails {
   serviceName: string; // service route, for example: milvus.proto.milvus.MilvusService
@@ -37,22 +35,10 @@ export const getGRPCService = (
   proto: IServiceDetails,
   options: Options
 ): ServiceClientConstructor => {
-  // Load the proto file.
-  const packageDefinition = fromJSON(milvusProtoJson as INamespace, options);
-
-  // Load the gRPC object.
-  const grpcObj: GrpcObject = loadPackageDefinition(packageDefinition);
-  // Get the service object from the gRPC object.
-  const service = proto.serviceName
-    .split('.')
-    .reduce((a, b) => a[b], grpcObj as any);
-  // Check that the service object is a valid gRPC service client constructor.
-  // Avoid checking class name (e.g., 'ServiceClientImpl') as minifiers rename it.
-  if (typeof service !== 'function' || !service.service) {
-    throw new Error(`Unable to load service: ${proto.serviceName}`);
-  }
-  // Return the service client constructor.
-  return service as ServiceClientConstructor;
+  return lookupService(
+    loadPackageDefinition(loadDefinition(options)),
+    proto.serviceName
+  );
 };
 
 /**

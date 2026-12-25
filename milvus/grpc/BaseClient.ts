@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { configureCompression } from './ZstdChannel';
-import protobuf, { INamespace, Root } from 'protobufjs';
+import { LOADER_OPTIONS, loadProtocol } from './Protocol';
 import { readFileSync } from 'fs';
 import {
   Client,
@@ -21,8 +21,6 @@ import {
   GlobalTopology,
   TopologyRefresher,
 } from '../';
-import milvusProtoJson from '../proto-json/milvus.base';
-import schemaProtoJson from '../proto-json/schema.base';
 
 // Define VerifyOptions interface
 interface VerifyOptions {
@@ -67,19 +65,7 @@ export class BaseClient {
   protected creds!: ChannelCredentials;
   // global metadata, send each grpc request with it
   protected metadata: Map<string, string> = new Map<string, string>();
-  // The protobuf schema.
-  protected schemaProto: Root;
-  // The Milvus protobuf.
-  protected milvusProto: Root;
-
-  // milvus proto
-  protected readonly protoInternalPath = {
-    serviceName: 'milvus.proto.milvus.MilvusService',
-    collectionSchema: 'milvus.proto.schema.CollectionSchema',
-    fieldSchema: 'milvus.proto.schema.FieldSchema',
-    functionSchema: 'milvus.proto.schema.FunctionSchema',
-    structArrayFieldSchema: 'milvus.proto.schema.StructArrayFieldSchema',
-  };
+  protected readonly protocol: ReturnType<typeof loadProtocol>;
 
   /**
    * Sets up the configuration object for the gRPC client.
@@ -137,9 +123,8 @@ export class BaseClient {
     // Assign the configuration object.
     this.config = config;
 
-    // Load the Milvus protobuf
-    this.schemaProto = protobuf.Root.fromJSON(schemaProtoJson as INamespace);
-    this.milvusProto = protobuf.Root.fromJSON(milvusProtoJson as INamespace);
+    const loaderOptions = { ...LOADER_OPTIONS, ...config.loaderOptions };
+    this.protocol = loadProtocol(loaderOptions);
 
     // options
     this.channelOptions = {

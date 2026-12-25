@@ -1,4 +1,3 @@
-import { Type } from 'protobufjs';
 import {
   FieldType,
   TypeParamKey,
@@ -15,6 +14,15 @@ import {
   FunctionObject,
   FunctionType,
 } from '../';
+
+// Public callers can still pass protobufjs Types. The SDK builds plain
+// objects and lets proto-loader create messages during serialization.
+type SchemaTypes<T extends object = object> = Record<
+  string,
+  {
+    create(properties: Record<string, any>): T;
+  }
+>;
 
 function convertToCamelCase(str: string) {
   return str.replace(/_(.)/g, function (match, letter) {
@@ -194,13 +202,13 @@ export const convertToDataType = (
  * Formats a field schema by converting its properties to the appropriate types and adding additional properties.
  *
  * @param {FieldType} field - The field to format.
- * @param {Record<string, Type>} schemaTypes - The schema types to use for formatting.
+ * @param {SchemaTypes} schemaTypes - The schema types to use for formatting.
  * @param {Object} [override] - Optional override object for additional properties.
  * @returns {Object} The formatted field schema.
  */
 export const formatFieldSchema = (
   field: FieldType,
-  schemaTypes: Record<string, Type>,
+  schemaTypes: SchemaTypes,
   override?: {
     partition_key_field?: string;
     functionOutputFields?: string[];
@@ -366,7 +374,7 @@ export const buildStructArraySubFieldTypeSchema = (
  */
 export const formatStructArraySubFieldSchema = (
   field: FieldType,
-  schemaTypes: Record<string, Type>,
+  schemaTypes: SchemaTypes,
   rowNullable: boolean,
   maxCapacity?: TypeParam
 ) => {
@@ -421,12 +429,12 @@ export const formatStructArraySubFieldSchema = (
  * Formats a struct array field schema by converting its properties to the appropriate types and adding additional properties.
  *
  * @param {FieldType} field - The field to format.
- * @param {Record<string, Type>} schemaTypes - The schema types to use for formatting.
+ * @param {SchemaTypes} schemaTypes - The schema types to use for formatting.
  * @returns {Object} The formatted struct array field schema.
  */
-export const formatStructArrayFieldSchema = (
+export const formatStructArrayFieldSchema = <T extends object>(
   field: FieldType,
-  schemaTypes: Record<string, Type>
+  schemaTypes: SchemaTypes<T>
 ) => {
   const formattedField = assignTypeParams(field);
   const structTypeParams = { ...formattedField.type_params };
@@ -454,12 +462,12 @@ export const formatStructArrayFieldSchema = (
  * Formats the input data into a request payload for creating a collection.
  *
  * @param {CreateCollectionReq} data - The input data for creating a collection.
- * @param {Type} schemaType - The schema type for the collection.
+ * @param {SchemaTypes} schemaTypes - The schema type for the collection.
  * @returns {Object} The formatted request payload.
  */
 export const formatCollectionSchema = (
   data: CreateCollectionReq,
-  schemaTypes: Record<string, Type>
+  schemaTypes: SchemaTypes
 ): { [k: string]: any } => {
   const {
     collection_name,
