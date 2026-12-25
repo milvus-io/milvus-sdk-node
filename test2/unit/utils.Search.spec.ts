@@ -2,6 +2,8 @@ import path from 'path';
 import protobuf from 'protobufjs';
 import {
   ERROR_REASONS,
+  getGRPCService,
+  LOADER_OPTIONS,
   SearchSimpleReq,
   DataType,
   DEFAULT_DYNAMIC_FIELD,
@@ -20,7 +22,7 @@ import {
   DslType,
 } from '../../milvus';
 describe('utils/Search', () => {
-  it('should build single search request correctly', () => {
+  it('requests all fields on the wire when search output_fields is omitted', () => {
     // path
     const milvusProtoPath = path.resolve(
       __dirname,
@@ -36,7 +38,6 @@ describe('utils/Search', () => {
       ],
       expr: 'id > {value}',
       exprValues: { value: 1 },
-      output_fields: ['*'],
     };
 
     const describeCollectionResponse = {
@@ -100,7 +101,14 @@ describe('utils/Search', () => {
 
     expect(result.isHybridSearch).toEqual(false);
     expect(result.request.collection_name).toEqual('test');
-    expect(result.request.output_fields).toEqual(['*']);
+    const search = getGRPCService(
+      { serviceName: 'milvus.proto.milvus.MilvusService' },
+      LOADER_OPTIONS
+    ).service.Search;
+    const request = search.requestDeserialize(
+      search.requestSerialize(result.request)
+    );
+    expect(request.output_fields).toEqual(['*']);
     expect(result.request.consistency_level).toEqual('Session');
     expect((result.request as any).dsl).toEqual('id > {value}');
     expect((result.request as any).expr_template_values).toEqual(

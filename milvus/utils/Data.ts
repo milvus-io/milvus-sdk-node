@@ -97,26 +97,23 @@ export const processVectorData = (
   switch (dataKey) {
     case 'float_vector':
     case 'binary_vector':
-      const vectorValue =
-        dataKey === 'float_vector'
-          ? item.vectors![dataKey]!.data
-          : item.vectors![dataKey]!.toJSON().data;
-
-      // if binary vector , need use dim / 8 to split vector data
-      const dim =
-        item.vectors?.data === 'float_vector'
-          ? Number(item.vectors!.dim)
-          : Number(item.vectors!.dim) / 8;
-      field_data = [];
-
-      // parse number[] to number[][] by dim
-      vectorValue.forEach((v: any, i: number) => {
-        const index = Math.floor(i / dim);
-        if (!field_data[index]) {
-          field_data[index] = [];
-        }
-        field_data[index].push(v);
-      });
+      const isFloat = dataKey === 'float_vector';
+      const vectorValue = isFloat
+        ? item.vectors.float_vector.data
+        : item.vectors.binary_vector;
+      const dim = Number(item.vectors.dim) / (isFloat ? 1 : 8);
+      if (vectorValue.length && (!Number.isInteger(dim) || dim <= 0)) {
+        throw new Error(`Invalid ${dataKey} dimension: ${item.vectors.dim}`);
+      }
+      // Slice packed float arrays directly. Binary and typed views must also
+      // produce independent number[] rows, without copying the full column.
+      for (let i = 0; i < vectorValue.length; i += dim) {
+        field_data.push(
+          Array.isArray(vectorValue)
+            ? vectorValue.slice(i, i + dim)
+            : Array.from(vectorValue.subarray(i, i + dim))
+        );
+      }
       break;
 
     case 'int8_vector':

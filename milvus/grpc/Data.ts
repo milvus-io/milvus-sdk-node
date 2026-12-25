@@ -487,7 +487,11 @@ export class Data extends Collection {
             keyValue = {
               dim: field.dim,
               [dataKey]: {
-                data: (physicalData as FloatVector[]).flat(),
+                // Non-nullable rows were already appended to a flat column.
+                data:
+                  field.nullable === true
+                    ? (physicalData as FloatVector[]).flat()
+                    : physicalData,
               },
             };
             break;
@@ -502,7 +506,9 @@ export class Data extends Collection {
             keyValue = {
               dim: field.dim,
               [dataKey]: f32ArrayToBinaryBytes(
-                (physicalData as BinaryVector[]).flat()
+                field.nullable === true
+                  ? (physicalData as BinaryVector[]).flat()
+                  : (physicalData as BinaryVector)
               ),
             };
             break;
@@ -1492,48 +1498,29 @@ export class Data extends Collection {
       data.timeout || this.timeout
     );
 
-    // always get output_fields from fields_data
-    const output_fields = promise.fields_data.map(f => f.field_name);
-
-    // build field data map
     const fieldsDataMap = buildFieldDataMap(
       promise.fields_data,
       data.transformers
     );
 
-    // For each output field, check if it has a fixed schema or not
-    const fieldDataContainer = output_fields.map(field_name => {
-      // Check if the field_name exists in the fieldsDataMap
-      const isFixedSchema = fieldsDataMap.has(field_name);
-
-      // Get the data for the field_name from the fieldsDataMap
-      // If the field_name is not in the fieldsDataMap, use the DEFAULT_DYNAMIC_FIELD
-      const data = fieldsDataMap.get(
-        isFixedSchema ? field_name : DEFAULT_DYNAMIC_FIELD
-      );
-
-      // Return an object containing the field_name and its corresponding data
-      // If the schema is fixed, use the data directly
-      // If the schema is not fixed, map the data to extract the field_name values
-      return {
-        data: isFixedSchema ? data : data!.map(d => d[field_name]),
-        field_name,
-      };
-    });
-
-    // Initialize an array to hold the query results
+    // Each column contributes one property to each row. Reuse the same row
+    // object instead of copying all preceding fields for every value.
     let results: RowData[] = [];
-
-    // parse column data to [{fieldname:value}]
-    results = fieldDataContainer.reduce<RowData[]>((acc, v) => {
-      v.data!.forEach((d, i: number) => {
-        acc[i] = {
-          ...acc[i],
-          [v.field_name]: d,
-        };
+    fieldsDataMap.forEach((column, name) => {
+      column.forEach((value, i) => {
+        const row = (results[i] ??= {});
+        if (name === '__proto__') {
+          Object.defineProperty(row, name, {
+            value,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          row[name] = value;
+        }
       });
-      return acc;
-    }, []);
+    });
 
     if (promise.element_indices && promise.element_indices.length > 0) {
       if (promise.element_indices.length !== results.length) {

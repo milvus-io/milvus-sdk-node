@@ -66,27 +66,20 @@ export const f16BytesToF32Array = (f16Bytes: Uint8Array) => {
 };
 
 /**
- *  Convert float32 array to BFloat16 bytes, not a real conversion, just take the last 2 bytes of float32.
+ * Truncate each Float32 to its high 16 bits and write them little-endian.
  * @param {BFloat16Vector} array - The float32 array to convert.
  * @returns {Buffer} The BFloat16 bytes.
  */
 export const f32ArrayToBf16Bytes = (array: BFloat16Vector) => {
-  const totalBytesNeeded = array.length * 2; // 2 bytes per float32
-  const buffer = new ArrayBuffer(totalBytesNeeded);
-  const bfloatView = new Uint8Array(buffer);
-
-  let byteIndex = 0;
-  array.forEach(float32 => {
-    const floatBuffer = new ArrayBuffer(4);
-    const floatView = new Float32Array(floatBuffer);
-    const bfloatViewSingle = new Uint8Array(floatBuffer);
-
-    floatView[0] = float32;
-    bfloatView.set(bfloatViewSingle.subarray(2, 4), byteIndex);
-    byteIndex += 2;
+  const bytes = Buffer.alloc(array.length * 2);
+  const bits = new DataView(new ArrayBuffer(4));
+  let offset = 0;
+  array.forEach(value => {
+    bits.setFloat32(0, value, true);
+    bytes.writeUInt16LE(bits.getUint16(2, true), offset);
+    offset += 2;
   });
-
-  return Buffer.from(bfloatView) as Uint8Array;
+  return bytes as Uint8Array;
 };
 
 /**
@@ -95,19 +88,14 @@ export const f32ArrayToBf16Bytes = (array: BFloat16Vector) => {
  * @returns {Array} The Float32 array.
  */
 export const bf16BytesToF32Array = (bf16Bytes: Uint8Array) => {
-  const float32Array: number[] = [];
-  const totalFloats = bf16Bytes.length / 2;
-
-  for (let i = 0; i < totalFloats; i++) {
-    const floatBuffer = new ArrayBuffer(4);
-    const floatView = new Float32Array(floatBuffer);
-    const bfloatView = new Uint8Array(floatBuffer);
-
-    bfloatView.set(bf16Bytes.subarray(i * 2, i * 2 + 2), 2);
-    float32Array.push(floatView[0]);
+  const result = new Array<number>(Math.ceil(bf16Bytes.length / 2));
+  const bits = new DataView(new ArrayBuffer(4));
+  for (let i = 0; i < result.length; i++) {
+    // Keep the low half zero. A trailing single byte is zero-extended.
+    bits.setUint16(2, bf16Bytes[i * 2] | (bf16Bytes[i * 2 + 1] << 8), true);
+    result[i] = bits.getFloat32(0, true);
   }
-
-  return float32Array;
+  return result;
 };
 
 /**
@@ -201,6 +189,7 @@ export const sparseToBytes = (data: SparseFloatVector): Uint8Array => {
 
   // create a buffer to store the bytes
   const bytes = new Uint8Array(8 * indices.length);
+  const view = new DataView(bytes.buffer);
 
   // loop through the indices and values and add them to the buffer
   for (let i = 0; i < indices.length; i++) {
@@ -212,10 +201,8 @@ export const sparseToBytes = (data: SparseFloatVector): Uint8Array => {
       );
     }
 
-    const indexBytes = new Uint32Array([index]);
-    const valueBytes = new Float32Array([value]);
-    bytes.set(new Uint8Array(indexBytes.buffer), i * 8);
-    bytes.set(new Uint8Array(valueBytes.buffer), i * 8 + 4);
+    view.setUint32(i * 8, index, true);
+    view.setFloat32(i * 8 + 4, value, true);
   }
   return bytes;
 };

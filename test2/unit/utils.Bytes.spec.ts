@@ -13,6 +13,37 @@ import {
 } from '../../milvus';
 
 describe('Data <-> Bytes Test', () => {
+  it('writes little-endian sparse pairs at the largest supported index', () => {
+    const csr = { indices: [0, 0xfffffffe], values: [-0, -1.5] };
+    expect(Buffer.from(sparseToBytes(csr)).toString('hex')).toBe(
+      '0000000000000080feffffff0000c0bf'
+    );
+    expect(() =>
+      sparseToBytes({ indices: [0xffffffff], values: [1] })
+    ).toThrow();
+  });
+
+  it('truncates BF16 mantissas and preserves signed zero, infinities and NaN', () => {
+    const values = [0, -0, 1.0078124, -2.5, Infinity, -Infinity, NaN];
+    const bytes = f32ArrayToBf16Bytes(values);
+    expect(Buffer.from(bytes.subarray(0, 12)).toString('hex')).toBe(
+      '00000080803f20c0807f80ff'
+    );
+    const padded = new Uint8Array(bytes.length + 2);
+    padded.set(bytes, 1);
+    expect(bf16BytesToF32Array(padded.subarray(1, -1))).toEqual([
+      0,
+      -0,
+      1,
+      -2.5,
+      Infinity,
+      -Infinity,
+      NaN,
+    ]);
+    expect(bf16BytesToF32Array(new Uint8Array([0x80]))).toEqual([2 ** -126]);
+    expect(bf16BytesToF32Array(f32ArrayToBf16Bytes([]))).toEqual([]);
+  });
+
   it('should throw error if index is negative or exceeds 2^32-1', () => {
     const invalidIndexData = {
       0: 1.5,
