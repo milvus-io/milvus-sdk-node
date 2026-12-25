@@ -1,4 +1,3 @@
-import { Root } from 'protobufjs';
 import { Float16Array } from '@petamoriken/float16';
 import {
   FloatVector,
@@ -287,24 +286,34 @@ export const bytesToSparseRow = (bufferData: Buffer): SparseFloatVector => {
   return result;
 };
 
+// Preserve the public helper's protobufjs.Root input without requiring
+// consumers to install protobufjs directly to resolve the SDK declarations.
+type PlaceholderEncoder =
+  | ((payload: object) => Uint8Array)
+  | {
+      lookupType(name: string): {
+        create(payload: object): object;
+        encode(message: object): { finish(): Uint8Array };
+      };
+    };
+
 /**
  * This function builds a placeholder group in bytes format for Milvus.
  *
- * @param {Root} milvusProto - The root object of the Milvus protocol.
+ * @param milvusProto - PlaceholderGroup serializer or a protobufjs root.
  * @param {[SearchData] | SearchData[]} data - An array of search vectors.
  * @param {DataType} vectorDataType - The data type of the vectors.
  *
  * @returns {Uint8Array} The placeholder group in bytes format.
  */
 export const buildPlaceholderGroupBytes = (
-  milvusProto: Root,
+  milvusProto: PlaceholderEncoder,
   data: [SearchData] | SearchData[],
   field: FieldSchema,
   placeholderType?: PlaceholderTypeEnum
 ) => {
   const { is_function_output } = field as any;
   const _placeholderType = placeholderType || (field as any)._placeholderType;
-  // create placeholder_group value
   let bytes;
 
   if (is_function_output) {
@@ -353,22 +362,11 @@ export const buildPlaceholderGroupBytes = (
     }
   }
 
-  // create placeholder_group
-  const PlaceholderGroup = milvusProto.lookupType(
-    'milvus.proto.common.PlaceholderGroup'
-  );
-  // tag $0 is hard code in milvus, when dsltype is expr
-  const placeholderGroupBytes = PlaceholderGroup.encode(
-    PlaceholderGroup.create({
-      placeholders: [
-        {
-          tag: '$0',
-          type: _placeholderType,
-          values: bytes,
-        },
-      ],
-    })
-  ).finish();
+  const payload = {
+    placeholders: [{ tag: '$0', type: _placeholderType, values: bytes }],
+  };
+  if (typeof milvusProto === 'function') return milvusProto(payload);
 
-  return placeholderGroupBytes;
+  const group = milvusProto.lookupType('milvus.proto.common.PlaceholderGroup');
+  return group.encode(group.create(payload)).finish();
 };

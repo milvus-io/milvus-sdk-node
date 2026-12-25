@@ -1,104 +1,63 @@
 import Protobuf from 'protobufjs';
 import fs from 'fs';
 import path from 'path';
-import { Options } from '@grpc/proto-loader';
-import { LOADER_OPTIONS } from '../../milvus';
+import * as loader from '@grpc/proto-loader';
+import {
+  buildPlaceholderGroupBytes,
+  LOADER_OPTIONS,
+  MilvusClient,
+  PlaceholderType,
+} from '../../milvus';
+import { loadProtocol } from '../../milvus/grpc/Protocol';
 
-function addIncludePathResolver(root: Protobuf.Root, includePaths: string[]) {
-  const originalResolvePath = root.resolvePath;
-  root.resolvePath = (origin: string, target: string) => {
-    if (path.isAbsolute(target)) {
-      return target;
-    }
-    for (const directory of includePaths) {
-      const fullPath: string = path.join(directory, target);
-      try {
-        fs.accessSync(fullPath, fs.constants.R_OK);
-        return fullPath;
-      } catch (err) {
-        continue;
-      }
-    }
-    process.emitWarning(
-      `${target} not found in any of the include paths ${includePaths}`
-    );
-    return originalResolvePath(origin, target);
-  };
-}
+const protoPath = path.resolve(__dirname, '../../proto/proto/milvus.proto');
 
-function loadProtosWithOptionsSync(
-  filename: string | string[],
-  options?: Options
-): Protobuf.Root {
-  const root: Protobuf.Root = new Protobuf.Root();
-  options = options || {};
-  if (!!options.includeDirs) {
-    if (!Array.isArray(options.includeDirs)) {
-      throw new Error('The includeDirs option must be an array');
-    }
-    addIncludePathResolver(root, options.includeDirs as string[]);
-  }
-  const loadedRoot = root.loadSync(filename, options);
-  loadedRoot.resolveAll();
-  return loadedRoot;
-}
-
-// mock
-jest.mock('@grpc/grpc-js', () => {
-  const actual = jest.requireActual(`@grpc/grpc-js`);
-
-  return {
-    InterceptingCall: jest.fn(),
-    loadPackageDefinition: actual.loadPackageDefinition,
-    ServiceClientConstructor: actual.ServiceClientConstructor,
-    GrpcObject: actual.GrpcObject,
-  };
+it('keeps the bundled definition in sync with the pinned proto', () => {
+  const root = new Protobuf.Root()
+    .loadSync(protoPath, LOADER_OPTIONS)
+    .resolveAll();
+  const generated = path.resolve(
+    __dirname,
+    '../../milvus/proto-json/milvus.ts'
+  );
+  expect(fs.readFileSync(generated, 'utf8')).toBe(
+    'export default ' + JSON.stringify(root.toJSON(), null, 2)
+  );
 });
 
-describe(`utils/proto-json`, () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
+it('loads one definition per client and isolates conversion options', async () => {
+  const fromJSON = jest.spyOn(loader, 'fromJSON');
+  const config = {
+    address: 'localhost:19530',
+    __SKIP_CONNECT__: true,
+    pool: { min: 0, max: 1 },
+  };
+  const first = new MilvusClient(config);
+  const second = new MilvusClient({
+    ...config,
+    loaderOptions: { longs: Number },
   });
+  try {
+    expect(fromJSON).toHaveBeenCalledTimes(2);
+    expect(fromJSON.mock.calls.map(([, options]) => options?.longs)).toEqual([
+      String,
+      Number,
+    ]);
+  } finally {
+    fromJSON.mockRestore();
+    await Promise.all([first.closeConnection(), second.closeConnection()]);
+  }
+});
 
-  it(`should generate milvus proto json with options successfully`, () => {
-    const protoPath = path.resolve(__dirname, '../../proto/proto/milvus.proto');
-    const protoJsonPath = path.resolve(
-      __dirname,
-      '../../milvus/proto-json/milvus.ts'
-    );
-
-    const protoRoot = loadProtosWithOptionsSync(protoPath, LOADER_OPTIONS);
-    const content =
-      'export default ' + JSON.stringify(protoRoot.toJSON(), null, 2);
-
-    expect(content).toEqual(fs.readFileSync(protoJsonPath, 'utf8'));
-  });
-
-  it(`should generate milvus proto json successfully`, () => {
-    const protoPath = path.resolve(__dirname, '../../proto/proto/milvus.proto');
-    const protoJsonPath = path.resolve(
-      __dirname,
-      '../../milvus/proto-json/milvus.base.ts'
-    );
-
-    const protoRoot = loadProtosWithOptionsSync(protoPath);
-    const content =
-      'export default ' + JSON.stringify(protoRoot.toJSON(), null, 2);
-
-    expect(content).toEqual(fs.readFileSync(protoJsonPath, 'utf8'));
-  });
-
-  it(`should generate schema proto json successfully`, () => {
-    const protoPath = path.resolve(__dirname, '../../proto/proto/schema.proto');
-    const protoJsonPath = path.resolve(
-      __dirname,
-      '../../milvus/proto-json/schema.base.ts'
-    );
-
-    const protoRoot = loadProtosWithOptionsSync(protoPath);
-    const content =
-      'export default ' + JSON.stringify(protoRoot.toJSON(), null, 2);
-
-    expect(content).toEqual(fs.readFileSync(protoJsonPath, 'utf8'));
-  });
+it('encodes the same vector bytes with the shared serializer and a caller-supplied root', () => {
+  const protocol = loadProtocol(LOADER_OPTIONS);
+  const root = Protobuf.loadSync(protoPath);
+  const field = { _placeholderType: PlaceholderType.FloatVector } as any;
+  const vectors = [
+    [1, 2, 3],
+    [-1, 0, 0.1],
+  ];
+  expect(
+    buildPlaceholderGroupBytes(protocol.placeholderGroup, vectors, field)
+  ).toEqual(buildPlaceholderGroupBytes(root, vectors, field));
 });

@@ -2169,7 +2169,7 @@ describe('utils/Search', () => {
   });
 
   it('should set _placeholderType to VarChar for function output FloatVector field', () => {
-    const milvusProtoJson = require('../../milvus/proto-json/milvus.base');
+    const milvusProtoJson = require('../../milvus/proto-json/milvus');
     const milvusProto = protobuf.Root.fromJSON(
       milvusProtoJson.default || milvusProtoJson
     );

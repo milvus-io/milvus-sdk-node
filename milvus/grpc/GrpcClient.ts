@@ -35,7 +35,6 @@ import {
   DEFAULT_MAX_RETRIES,
   DEFAULT_RETRY_DELAY,
   promisify,
-  getGRPCService,
   formatAddress,
   getAuthString,
   getRetryInterceptor,
@@ -87,22 +86,12 @@ type ReplicationService = InstanceType<ServiceClientConstructor> & {
   ): DumpStream;
 };
 
-// default loader options
-export const LOADER_OPTIONS = {
-  keepCase: true, // preserve field names
-  longs: String, // convert int64 fields to strings
-  enums: String, // convert enum fields to strings
-  defaults: true, // populate default values
-  oneofs: true, // populate oneof fields
-};
+export { LOADER_OPTIONS } from './Protocol';
 
 /**
  * A client for interacting with the Milvus server via gRPC.
  */
 export class GRPCClient extends User {
-  // Store the gRPC service constructor for pool rebuild on failover
-  private _MilvusService!: ServiceClientConstructor;
-  private _ClientTelemetryService!: ServiceClientConstructor;
   private telemetryClient?: InstanceType<ServiceClientConstructor>;
   private nonRetryChannelOptions!: ChannelOptions;
   private readonly replicationStreams = new Set<ReplicateStream | DumpStream>();
@@ -141,19 +130,6 @@ export class GRPCClient extends User {
     // setup the configuration
     super(configOrAddress, ssl, username, password, channelOptions);
 
-    // Get the gRPC service for Milvus
-    this._MilvusService = getGRPCService(
-      {
-        serviceName: this.protoInternalPath.serviceName, // the name of the Milvus service
-      },
-      { ...LOADER_OPTIONS, ...this.config.loaderOptions }
-    );
-    this._ClientTelemetryService = getGRPCService(
-      {
-        serviceName: 'milvus.proto.milvus.ClientTelemetryService',
-      },
-      { ...LOADER_OPTIONS, ...this.config.loaderOptions }
-    );
     this.telemetryDatabaseExplicit = Boolean(this.config.database);
 
     this.telemetry = new ClientTelemetryManager({
@@ -535,7 +511,7 @@ export class GRPCClient extends User {
    * @returns {Pool} - A pool of gRPC service clients.
    */
   private createChannelPool(address = this.config.address) {
-    const ServiceClientConstructor = this._MilvusService;
+    const ServiceClientConstructor = this.protocol.milvus;
     const formattedAddress = formatAddress(address);
     const pool = createPool<Client>(
       {
@@ -563,7 +539,7 @@ export class GRPCClient extends User {
   }
 
   private createTelemetryClient(address: string) {
-    return new this._ClientTelemetryService(
+    return new this.protocol.telemetry(
       formatAddress(address),
       this.creds,
       this.nonRetryChannelOptions
@@ -935,7 +911,7 @@ export class GRPCClient extends User {
     if (requestId) {
       metadata.set(METADATA.CLIENT_REQUEST_ID, requestId);
     }
-    const client = new this._MilvusService(
+    const client = new this.protocol.milvus(
       formatAddress(this.config.address),
       this.creds,
       { ...this.nonRetryChannelOptions, 'grpc.enable_retries': 0 }

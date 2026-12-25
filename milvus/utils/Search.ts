@@ -1,4 +1,3 @@
-import { Root } from 'protobufjs';
 import {
   ERROR_REASONS,
   KeyValuePair,
@@ -299,7 +298,7 @@ export const isHybridSearchRequest = (
 export const buildSearchRequest = (
   params: SearchReq | SearchSimpleReq | HybridSearchReq,
   collectionInfo: DescribeCollectionResponse,
-  milvusProto: Root
+  milvusProto: Parameters<typeof buildPlaceholderGroupBytes>[0]
 ) => {
   // type cast
   const searchReq = params as SearchReq;

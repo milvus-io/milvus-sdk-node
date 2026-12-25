@@ -114,7 +114,16 @@ import {
   collectionNameReq,
 } from '../';
 
-// convert a protobufjs (camelCase) TypeSchema to the grpc (snake_case) shape
+// Schema helpers also support callers that supply protobufjs message factories.
+// Keep the SDK's intermediate objects plain until they reach the wire boundary.
+const plain = { create: (properties: Record<string, any>) => properties };
+const schemaTypes = {
+  fieldSchemaType: plain,
+  structArrayFieldSchemaType: plain,
+  functionSchemaType: plain,
+};
+
+// Convert a camelCase TypeSchema to the gRPC (snake_case) shape.
 const formatGrpcTypeSchema = (
   typeSchema?: Record<string, any>
 ): Record<string, any> | undefined => {
@@ -133,9 +142,7 @@ const formatGrpcTypeSchema = (
   return result;
 };
 
-const formatFormattedGrpcFieldSchema = (
-  schema: Record<string, any>
-): Record<string, any> => {
+const toGrpcField = (schema: Record<string, any>): Record<string, any> => {
   let defaultValue = schema.defaultValue;
   if (defaultValue) {
     defaultValue = {
@@ -148,7 +155,7 @@ const formatFormattedGrpcFieldSchema = (
 
   return {
     ...(typeSchema ? { type_schema: typeSchema } : {}),
-    element_nullable: !!schema.elementNullable,
+    element_nullable: schema.elementNullable,
     fieldID: schema.fieldID,
     name: schema.name,
     is_primary_key: schema.isPrimaryKey,
@@ -169,22 +176,7 @@ const formatFormattedGrpcFieldSchema = (
   };
 };
 
-const formatGrpcFieldSchema = (
-  field: FieldType,
-  schemaTypes: { fieldSchemaType: any }
-): Record<string, any> => {
-  return formatFormattedGrpcFieldSchema(formatFieldSchema(field, schemaTypes));
-};
-
-const formatGrpcStructArrayFieldSchema = (
-  field: FieldType,
-  schemaTypes: {
-    fieldSchemaType: any;
-    structArrayFieldSchemaType: any;
-  }
-): Record<string, any> => {
-  const schema = formatStructArrayFieldSchema(field, schemaTypes) as any;
-
+const toGrpcStruct = (schema: Record<string, any>) => {
   return {
     fieldID: schema.fieldID,
     name: schema.name,
@@ -192,9 +184,47 @@ const formatGrpcStructArrayFieldSchema = (
     type_params: schema.typeParams,
     nullable: schema.nullable,
     ...(schema.externalField && { external_field: schema.externalField }),
-    fields: schema.fields.map(formatFormattedGrpcFieldSchema),
+    fields: schema.fields.map(toGrpcField),
   };
 };
+
+// Alter RPCs historically copied even the inherited protobuf defaults.
+// Embedded schema bytes (create and legacy add) encode only present fields.
+const withFieldDefaults = (field: Record<string, any>) => ({
+  ...field,
+  fieldID: field.fieldID ?? 0,
+  description: field.description ?? '',
+  index_params: field.index_params ?? [],
+  autoID: field.autoID ?? false,
+  state: field.state ?? 0,
+  element_type: field.element_type ?? DataType.None,
+  is_dynamic: field.is_dynamic ?? false,
+  nullable: field.nullable ?? false,
+  external_field: field.external_field ?? '',
+  element_nullable: field.element_nullable ?? false,
+});
+
+const toGrpcCollection = (schema: Record<string, any>) => ({
+  name: schema.name,
+  description: schema.description,
+  enable_dynamic_field: schema.enableDynamicField,
+  fields: schema.fields.map(toGrpcField),
+  struct_array_fields: schema.structArrayFields.map(toGrpcStruct),
+  functions: schema.functions?.map((fn: Record<string, any>) => ({
+    name: fn.name,
+    id: fn.id,
+    description: fn.description,
+    type: fn.type,
+    params: fn.params,
+    input_field_names: fn.inputFieldNames,
+    output_field_names: fn.outputFieldNames,
+    input_field_ids: fn.inputFieldIds,
+    output_field_ids: fn.outputFieldIds,
+  })),
+  external_source: schema.externalSource,
+  external_spec: schema.externalSpec,
+  file_resource_ids: schema.fileResourceIds,
+});
 
 const EXTERNAL_COLLECTION_ALTER_SCHEMA_UNSUPPORTED =
   'alter collection schema operation is not supported for external collection';
@@ -343,33 +373,10 @@ export class Collection extends Database {
       validatePartitionNumbers(num_partitions);
     }
 
-    // Get the CollectionSchemaType and FieldSchemaType from the schemaProto object.
-    const schemaTypes = {
-      collectionSchemaType: this.schemaProto.lookupType(
-        this.protoInternalPath.collectionSchema
-      ),
-      fieldSchemaType: this.schemaProto.lookupType(
-        this.protoInternalPath.fieldSchema
-      ),
-      functionSchemaType: this.schemaProto.lookupType(
-        this.protoInternalPath.functionSchema
-      ),
-      structArrayFieldSchemaType: this.schemaProto.lookupType(
-        this.protoInternalPath.structArrayFieldSchema
-      ),
-    };
-
-    // Create the payload object with the collection_name, description, and fields.
-    // it should follow CollectionSchema in schema.proto
     const payload = formatCollectionSchema(data, schemaTypes);
-
-    // Create the collectionParams object from the payload.
-    const collectionSchema = schemaTypes.collectionSchemaType.create(payload);
-
-    // Encode the collectionParams object to bytes.
-    const schemaBytes = schemaTypes.collectionSchemaType
-      .encode(collectionSchema)
-      .finish();
+    const schemaBytes = this.protocol.collectionSchema(
+      toGrpcCollection(payload)
+    );
 
     // Get the consistency level value from the ConsistencyLevelEnum object.
     const level =
@@ -467,24 +474,21 @@ export class Collection extends Database {
         );
       }
 
-      const schemaTypes = {
-        fieldSchemaType: this.schemaProto.lookupType(
-          this.protoInternalPath.fieldSchema
-        ),
-        structArrayFieldSchemaType: this.schemaProto.lookupType(
-          this.protoInternalPath.structArrayFieldSchema
-        ),
-      };
+      const struct = toGrpcStruct(
+        formatStructArrayFieldSchema(data.field, schemaTypes)
+      );
       const result = await promisify(
         this.channelPool,
         'AddCollectionStructField',
         {
           collection_name: data.collection_name,
           ...(data.db_name ? { db_name: data.db_name } : {}),
-          struct_array_field_schema: formatGrpcStructArrayFieldSchema(
-            data.field,
-            schemaTypes
-          ),
+          struct_array_field_schema: {
+            ...struct,
+            fieldID: struct.fieldID ?? 0,
+            description: struct.description ?? '',
+            fields: struct.fields.map(withFieldDefaults),
+          },
         },
         data.timeout || this.timeout,
         data
@@ -502,22 +506,17 @@ export class Collection extends Database {
       );
     }
 
-    // Get the CollectionSchemaType and FieldSchemaType from the schemaProto object.
-    const schemaTypes = {
-      fieldSchemaType: this.schemaProto.lookupType(
-        this.protoInternalPath.fieldSchema
-      ),
-    };
     const payload = isStructSubField
       ? formatStructArraySubFieldSchema(data.field, schemaTypes, false)
       : formatFieldSchema(data.field, schemaTypes);
 
+    const fieldSchema = toGrpcField(payload);
     try {
       const result = await this.callAlterCollectionSchema(data, {
         add_request: {
           field_infos: [
             {
-              field_schema: formatFormattedGrpcFieldSchema(payload),
+              field_schema: withFieldDefaults(fieldSchema),
             },
           ],
         },
@@ -535,10 +534,7 @@ export class Collection extends Database {
       }
     }
 
-    // Create the payload object with the collection_name, description, and fields.
-    // it should follow CollectionSchema in schema.proto
-    const schema = schemaTypes.fieldSchemaType.create(payload);
-    const schemaBytes = schemaTypes.fieldSchemaType.encode(schema).finish();
+    const schemaBytes = this.protocol.fieldSchema(fieldSchema);
 
     const result = await promisify(
       this.channelPool,
@@ -1859,17 +1855,13 @@ export class Collection extends Database {
       throw new Error(ERROR_REASONS.FUNCTION_SCHEMA_IS_REQUIRED);
     }
 
-    const schemaTypes = {
-      fieldSchemaType: this.schemaProto.lookupType(
-        this.protoInternalPath.fieldSchema
-      ),
-    };
-
     return await this.callAlterCollectionSchema(data, {
       add_request: {
         field_infos: [
           {
-            field_schema: formatGrpcFieldSchema(data.field, schemaTypes),
+            field_schema: withFieldDefaults(
+              toGrpcField(formatFieldSchema(data.field, schemaTypes))
+            ),
             index_name: data.index_name || '',
             extra_params: parseToKeyValue(data.extra_params, true),
           },
