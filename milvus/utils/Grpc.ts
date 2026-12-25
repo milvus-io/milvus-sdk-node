@@ -112,6 +112,10 @@ export const getRetryInterceptor = ({
     ].includes(methodName);
     const serializeForLog = (message: unknown): string =>
       sensitiveMethod ? '[REDACTED]' : JSON.stringify(message) || '';
+    const payloadPreview = (message: unknown) => {
+      const value = serializeForLog(message);
+      return value.length > 4096 ? value.slice(0, 4096) + '...' : value;
+    };
 
     // for logger
     const startTime = new Date();
@@ -186,21 +190,21 @@ export const getRetryInterceptor = ({
               // retry delay
               const _retryDelay = Math.pow(2, retryCount) * retryDelay;
 
-              // logger
-              logger.debug(
-                `\x1b[31m[Response(${
-                  Date.now() - startTime.getTime()
-                }ms)]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: ${serializeForLog(
-                  savedReceiveMessage
-                )}`
-              );
+              if (logger.isDebugEnabled()) {
+                logger.debug(
+                  `\x1b[31m[Response(${
+                    Date.now() - startTime.getTime()
+                  }ms)]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: ${serializeForLog(
+                    savedReceiveMessage
+                  )}`
+                );
 
-              logger.debug(
-                `\x1b[35m[Retry Delay ${_retryDelay}ms]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: status: ${serializeForLog(
-                  status
-                )}`
-              );
-
+                logger.debug(
+                  `\x1b[35m[Retry Delay ${_retryDelay}ms]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: status: ${serializeForLog(
+                    status
+                  )}`
+                );
+              }
               // set new deadline
               options.deadline = new Date(Date.now() + timeout);
               // create new call with delay
@@ -213,20 +217,14 @@ export const getRetryInterceptor = ({
                 );
                 const newCall = nextCall(options);
                 newCall.start(savedMetadata, retryListener);
-                // Log retry request message
-                const string = serializeForLog(savedSendMessage);
-                const msg =
-                  string.length > 4096 ? string.slice(0, 4096) + '...' : string;
-                logger.debug(
-                  `\x1b[35m[Retry Request]\x1b[0m${clientId}>${dbname}>\x1b[1m${methodName}(${timeoutInSeconds})\x1b[0m: ${msg}`
-                );
+                if (logger.isDebugEnabled()) {
+                  logger.debug(
+                    `\x1b[35m[Retry Request]\x1b[0m${clientId}>${dbname}>\x1b[1m${methodName}(${timeoutInSeconds})\x1b[0m: ${payloadPreview(savedSendMessage)}`
+                  );
+                }
                 newCall.sendMessage(savedSendMessage);
               }, _retryDelay);
             } else {
-              const string = serializeForLog(savedReceiveMessage);
-              const msg =
-                string.length > 4096 ? string.slice(0, 4096) + '...' : string;
-
               const totalTime = Date.now() - startTime.getTime();
 
               // Add retry information to error message if this is a failure after retries
@@ -235,16 +233,19 @@ export const getRetryInterceptor = ({
                 const originalDetails = status.details || '';
                 const retryInfo = ` (retried ${retryCount} times, ${totalTime}ms)`;
                 status.details = originalDetails + retryInfo;
-
-                logger.debug(
-                  `\x1b[31m[Failed after retries(${totalTime}ms)]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: ${msg}`
-                );
-              } else {
-                logger.debug(
-                  `\x1b[32m[Response(${totalTime}ms)]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: ${msg}`
-                );
               }
-
+              if (logger.isDebugEnabled()) {
+                const msg = payloadPreview(savedReceiveMessage);
+                if (needRetry && retryCount > 0) {
+                  logger.debug(
+                    `\x1b[31m[Failed after retries(${totalTime}ms)]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: ${msg}`
+                  );
+                } else {
+                  logger.debug(
+                    `\x1b[32m[Response(${totalTime}ms)]\x1b[0m\x1b[2m${clientId}\x1b[0m>${dbname}>\x1b[1m${methodName}\x1b[0m: ${msg}`
+                  );
+                }
+              }
               if (savedMessageNext) {
                 savedMessageNext(savedReceiveMessage);
               }
@@ -256,13 +257,11 @@ export const getRetryInterceptor = ({
         savedNext(metadata, retryListener);
       },
       sendMessage: (message: any, next: Function) => {
-        const string = serializeForLog(message);
-        // if string is too big, just show 1000 characters
-        const msg =
-          string.length > 4096 ? string.slice(0, 4096) + '...' : string;
-        logger.debug(
-          `\x1b[34m[Request]\x1b[0m${clientId}>${dbname}>\x1b[1m${methodName}(${timeoutInSeconds})\x1b[0m: ${msg}`
-        );
+        if (logger.isDebugEnabled()) {
+          logger.debug(
+            `\x1b[34m[Request]\x1b[0m${clientId}>${dbname}>\x1b[1m${methodName}(${timeoutInSeconds})\x1b[0m: ${payloadPreview(message)}`
+          );
+        }
         savedSendMessage = message;
         next(message);
       },

@@ -16,8 +16,11 @@ describe('primary key expressions', () => {
       __SKIP_CONNECT__: true,
       pool: { min: 0, max: 1, autostart: false },
     });
-    jest.spyOn(client, 'getPkFieldName').mockResolvedValue('id');
-    jest.spyOn(client, 'getPkFieldType').mockResolvedValue('VarChar');
+    jest.spyOn(client, 'describeCollection').mockResolvedValue({
+      schema: {
+        fields: [{ name: 'id', data_type: 'VarChar', is_primary_key: true }],
+      },
+    } as any);
     rpc = jest.fn((_params, _options, callback) =>
       callback(null, {
         status: { error_code: ErrorCode.SUCCESS, reason: '' },
@@ -44,6 +47,7 @@ describe('primary key expressions', () => {
         ],
       });
 
+      expect(client.describeCollection).toHaveBeenCalledTimes(1);
       expect(rpc).toHaveBeenCalledTimes(1);
       expect(rpc.mock.calls[0][0].expr).toBe(
         String.raw`id in ["chapter \"intro\"","C:\\notes","line\nbreak","O'Reilly","","你好"]`
@@ -59,7 +63,11 @@ describe('primary key expressions', () => {
     ])(
       'preserves Int64 IDs %j without quotes or precision loss',
       async (ids, expr) => {
-        jest.spyOn(client, 'getPkFieldType').mockResolvedValue('Int64');
+        jest.spyOn(client, 'describeCollection').mockResolvedValue({
+          schema: {
+            fields: [{ name: 'id', data_type: 'Int64', is_primary_key: true }],
+          },
+        } as any);
         await client[method]({
           collection_name: 'test_collection',
           ids: ids as string[] | number[],
@@ -79,6 +87,7 @@ describe('primary key expressions', () => {
         filter: 'id == "chosen"',
       });
 
+      expect(client.describeCollection).not.toHaveBeenCalled();
       expect(rpc.mock.calls[0][0].expr).toBe('id == "chosen"');
     }
   );

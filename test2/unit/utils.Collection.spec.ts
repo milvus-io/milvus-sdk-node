@@ -1208,3 +1208,75 @@ describe('collection schema alteration', () => {
     });
   });
 });
+
+describe('concurrent schema lookups', () => {
+  const req = { collection_name: COLLECTION_NAME, cache: true };
+  const schema = (id: string) => ({
+    collectionID: id,
+    status: successStatus,
+    collection_name: COLLECTION_NAME,
+    schema: { fields: [], struct_array_fields: [], functions: [] },
+  });
+
+  it('shares a cold lookup only for compatible cached requests', async () => {
+    const { client, rpcClient } = createTestClient();
+    const describe = rpcClient.DescribeCollection.mockImplementation(
+      respondWith(schema('1'))
+    );
+    await Promise.all([
+      ...Array.from({ length: 32 }, () => client.describeCollection(req)),
+      client.describeCollection({ ...req, db_name: 'other' }),
+      client.describeCollection({ ...req, cluster_id: 'west' }),
+      client.describeCollection({ ...req, timeout: 100 }),
+      client.describeCollection({ ...req, client_request_id: 'separate' }),
+      client.describeCollection({ ...req, cache: false }),
+    ]);
+    expect(describe).toHaveBeenCalledTimes(6);
+    await client.describeCollection(req);
+    expect(describe).toHaveBeenCalledTimes(6);
+  });
+
+  it('retries after transport and business failures', async () => {
+    const { client, rpcClient } = createTestClient();
+    const describe = rpcClient.DescribeCollection.mockImplementationOnce(
+      failWith(new Error('network'))
+    )
+      .mockImplementationOnce(respondWith({ status: failedStatus }))
+      .mockImplementationOnce(respondWith(schema('2')));
+    await expect(client.describeCollection(req)).rejects.toThrow('network');
+    await expect(client.describeCollection(req)).resolves.toEqual({
+      status: failedStatus,
+    });
+    await expect(client.describeCollection(req)).resolves.toMatchObject({
+      collectionID: '2',
+    });
+    expect(describe).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['drop', 'refresh'])(
+    'discards a late response after %s',
+    async action => {
+      const { client, rpcClient } = createTestClient();
+      let finish!: RpcCallback;
+      const describe = rpcClient.DescribeCollection.mockImplementationOnce(
+        (_data, _options, callback) => {
+          finish = callback;
+        }
+      ).mockImplementation(respondWith(schema('new')));
+      const pending = client.describeCollection(req);
+      if (action === 'drop') {
+        rpcClient.DropCollection.mockImplementation(respondWith(successStatus));
+        await client.dropCollection({ collection_name: COLLECTION_NAME });
+      }
+      const current = await client.describeCollection({
+        ...req,
+        cache: action === 'drop',
+      });
+      expect(current.collectionID).toBe('new');
+      finish(null, schema('old'));
+      expect((await pending).collectionID).toBe('old');
+      expect((await client.describeCollection(req)).collectionID).toBe('new');
+      expect(describe).toHaveBeenCalledTimes(2);
+    }
+  );
+});
