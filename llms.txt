@@ -1,6 +1,6 @@
 # @zilliz/milvus2-sdk-node
 
-> Official Node.js/TypeScript SDK for Milvus and Zilliz Cloud vector databases. Use it for semantic search, RAG retrieval, recommendation, hybrid dense+sparse retrieval, metadata filtering, and collection/index/user/resource management. SDK `3.0.12` is tested with Milvus `3.0.7`. It requires Node.js 18+ and is licensed under Apache-2.0.
+> Official Node.js/TypeScript SDK for Milvus and Zilliz Cloud vector databases. Use it for semantic search, RAG retrieval, recommendation, hybrid dense+sparse retrieval, metadata filtering, and collection/index/user/resource management. SDK `3.0.13` is tested with Milvus `3.0.7`. It requires Node.js 18+ and is licensed under Apache-2.0.
 
 ## Install
 
@@ -50,7 +50,7 @@ const httpClient = new HttpClient({
 
 | Milvus version | Recommended SDK                                               |
 | -------------- | ------------------------------------------------------------- |
-| v3.0.0+        | `@zilliz/milvus2-sdk-node@3` (3.0.12 tested with Milvus 3.0.7) |
+| v3.0.0+        | `@zilliz/milvus2-sdk-node@3` (3.0.13 tested with Milvus 3.0.7) |
 | v2.6.0+        | `@zilliz/milvus2-sdk-node@2.6` for a matching 2.x release     |
 | v2.5.0+        | `@zilliz/milvus2-sdk-node@2.5.12`                             |
 | v2.4.0+        | `@zilliz/milvus2-sdk-node@2.4.9`                              |
@@ -708,6 +708,12 @@ try {
 ## Full API Reference
 
 See the [SDK API reference](https://milvus-io.github.io/milvus-sdk-node/api-reference/) for current method signatures and examples. The source lives under `milvus/`.
+
+## SDK 3.0.13
+
+- Client startup, schema lookups, vector conversion, and query result assembly use fewer resources. The first Parquet write loads the Parquet dependency.
+- gRPC search still requests `output_fields: ['*']` by default. No new server version is required.
+- Applications importing `protobufjs` directly should declare it as a dependency. Check custom gRPC subclasses for references to the removed protected fields `schemaProto`, `milvusProto`, and `protoInternalPath`.
 
 ## SDK 3.0.12
 

@@ -3,7 +3,16 @@ title: 'Release Notes'
 description: 'Review Milvus Node.js SDK changes by version, including new features, fixes, and server compatibility notes.'
 ---
 
-These docs cover **SDK 3.0.12**, tested with **Milvus 3.0.7**. Check [Migration & Compatibility](/milvus-sdk-node/reference/migration-compatibility/) for server requirements.
+These docs cover **SDK 3.0.13**, tested with **Milvus 3.0.7**. Check [Migration & Compatibility](/milvus-sdk-node/reference/migration-compatibility/) for server requirements.
+
+## 3.0.13
+
+- Each gRPC client loads one shared set of Protobuf definitions. The SDK loads Parquet on the first Parquet write, reducing startup time and memory use for other workloads.
+- When debug logging is off, the gRPC client skips formatting request and response payloads. Concurrent searches and writes can share a pending schema lookup. ID operations use one schema lookup, and deleting by filter skips it.
+- Inserts, queries, and searches allocate fewer temporary objects when processing dense, BF16, and sparse vectors. Queries also avoid copying each row for every field. Search still requests `output_fields: ['*']` by default.
+- Updated dependencies across the SDK, examples, and documentation. If you subclass the client or import `protobufjs` directly, see the [upgrade notes](/milvus-sdk-node/reference/migration-compatibility/#upgrading-to-sdk-3013).
+
+[Full 3.0.13 changelog](https://github.com/milvus-io/milvus-sdk-node/compare/v3.0.12...v3.0.13)
 
 ## 3.0.12
 

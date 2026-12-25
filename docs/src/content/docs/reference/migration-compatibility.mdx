@@ -3,7 +3,7 @@ title: 'Migration & Compatibility'
 description: 'Check Milvus Node.js SDK and server compatibility, review breaking changes, and plan upgrades.'
 ---
 
-SDK **3.0.12** is tested with Milvus **3.0.7**. SDK 3.x supports core operations on compatible Milvus 2.x deployments and Zilliz Cloud. Check your server version before relying on features introduced in Milvus 3.0.
+SDK **3.0.13** is tested with Milvus **3.0.7**. SDK 3.x supports core operations on compatible Milvus 2.x deployments and Zilliz Cloud. Check your server version before relying on features introduced in Milvus 3.0.
 
 ## Version Compatibility
 
@@ -11,7 +11,7 @@ SDK **3.0.12** is tested with Milvus **3.0.7**. SDK 3.x supports core operations
 
 | Milvus version |            Node SDK version             | Installation                               |
 | :------------: | :-------------------------------------: | :----------------------------------------- |
-|    v3.0.0+     | 3.0.x (3.0.12 tested with Milvus 3.0.7) | `yarn add @zilliz/milvus2-sdk-node@3`      |
+|    v3.0.0+     | 3.0.x (3.0.13 tested with Milvus 3.0.7) | `yarn add @zilliz/milvus2-sdk-node@3`      |
 |    v2.6.0+     |                 v2.6.x                  | `yarn add @zilliz/milvus2-sdk-node@2.6`    |
 |    v2.5.0+     |                 v2.5.x                  | `yarn add @zilliz/milvus2-sdk-node@2.5.12` |
 |    v2.4.0+     |                 v2.4.9                  | `yarn add @zilliz/milvus2-sdk-node@2.4.9`  |
@@ -22,6 +22,12 @@ SDK **3.0.12** is tested with Milvus **3.0.7**. SDK 3.x supports core operations
 
 - **Minimum**: Node.js 18+
 - **Recommended**: A currently supported Node.js LTS release
+
+## Upgrading to SDK 3.0.13
+
+- This patch adds no server requirements. Existing search calls still request all fields, including vectors, when you omit `output_fields`.
+- The SDK now uses `protobufjs` through `@grpc/proto-loader`. If your application imports `protobufjs` directly, declare it in your own dependencies.
+- If you subclass the gRPC client, check for references to the removed protected fields `schemaProto`, `milvusProto`, and `protoInternalPath`. Use the public client methods for schema and search operations.
 
 ## Upgrading to SDK 3.0.12
 
