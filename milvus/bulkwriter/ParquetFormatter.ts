@@ -1,6 +1,5 @@
 import * as path from 'path';
 import * as fs from 'fs';
-import { ParquetSchema, ParquetWriter } from '@shanghaikid/parquetjs';
 import { DataType, convertToDataType, FieldType } from '../';
 import { Formatter, BulkWriterSchema } from './Types';
 
@@ -121,10 +120,10 @@ function listOfStruct(subFields: FieldType[]): Record<string, any> {
 }
 
 /**
- * Build a ParquetSchema from a BulkWriterSchema.
+ * Build a Parquet schema definition from a BulkWriterSchema.
  * Matches pymilvus _deduce_arrow_schema behavior.
  */
-function buildParquetSchema(schema: BulkWriterSchema): ParquetSchema {
+function buildParquetSchemaDefinition(schema: BulkWriterSchema) {
   const schemaDef: Record<string, any> = {};
   const activeFields = schema.fields.filter(
     f => !f.autoID && !f.is_function_output
@@ -163,7 +162,7 @@ function buildParquetSchema(schema: BulkWriterSchema): ParquetSchema {
     schemaDef[DYNAMIC_FIELD] = { type: 'UTF8' };
   }
 
-  return new ParquetSchema(schemaDef);
+  return schemaDef;
 }
 
 /** Wrap an array as parquetjs LIST format: { list: [{ element: v }, ...] } */
@@ -346,7 +345,12 @@ export class ParquetFormatter implements Formatter {
     fs.mkdirSync(dir, { recursive: true });
     const filePath = path.join(dir, `data${this.extension}`);
 
-    const parquetSchema = buildParquetSchema(schema);
+    // Keep the Parquet dependency tree out of the SDK's startup path.
+    const { ParquetSchema, ParquetWriter } =
+      await import('@shanghaikid/parquetjs');
+    const parquetSchema = new ParquetSchema(
+      buildParquetSchemaDefinition(schema)
+    );
 
     // Pre-compute field metadata
     const activeFields = schema.fields.filter(
