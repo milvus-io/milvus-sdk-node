@@ -8,9 +8,9 @@ Official Node.js SDK for [Milvus](https://github.com/milvus-io/milvus) vector da
 [![downloads](https://img.shields.io/npm/dw/@zilliz/milvus2-sdk-node)](https://www.npmjs.com/package/@zilliz/milvus2-sdk-node)
 [![codecov](https://codecov.io/gh/milvus-io/milvus-sdk-node/branch/main/graph/badge.svg?token=Zu5FwWstwI)](https://codecov.io/gh/milvus-io/milvus-sdk-node)
 
-Documentation: [Guides & API reference](https://milvus-io.github.io/milvus-sdk-node/) · [3.0.12 release notes](https://milvus-io.github.io/milvus-sdk-node/reference/release-notes/) · [llms.txt](https://milvus-io.github.io/milvus-sdk-node/llms.txt) · [llms-full.txt](https://milvus-io.github.io/milvus-sdk-node/llms-full.txt)
+Documentation: [Guides & API reference](https://milvus-io.github.io/milvus-sdk-node/) · [3.0.13 release notes](https://milvus-io.github.io/milvus-sdk-node/reference/release-notes/) · [llms.txt](https://milvus-io.github.io/milvus-sdk-node/llms.txt) · [llms-full.txt](https://milvus-io.github.io/milvus-sdk-node/llms-full.txt)
 
-SDK **3.0.12** is tested with Milvus **3.0.7**. This release adds version-conditional upserts, gRPC compression, collection and partition load priorities, and compaction task history. Upgrade every serving Proxy to Milvus 3.0.7 or later before enabling conditional upserts.
+SDK **3.0.13** is tested with Milvus **3.0.7**. This release reduces client startup time and the cost of processing vector data. Search still requests all fields by default. Upgrade every serving Proxy to Milvus 3.0.7 or later before enabling conditional upserts.
 
 ## Installation
 
