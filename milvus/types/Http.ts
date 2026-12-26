@@ -754,8 +754,14 @@ type ImportJobDetailType = {
 export interface HttpImportListResponse
   extends HttpBaseResponse<{ records: ImportJobType[] }> {}
 
+/**
+ * Zilliz Cloud only. Project and region identifiers for Zilliz Cloud import
+ * jobs.
+ */
 interface HttpImportProjectRegionReq {
+  /** Zilliz Cloud only. The Zilliz Cloud project ID. */
   projectId?: string;
+  /** Zilliz Cloud only. The Zilliz Cloud region ID. */
   regionId?: string;
 }
 

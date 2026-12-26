@@ -561,6 +561,7 @@ export const buildSearchRequest = (
       );
     }
 
+    // Zilliz Cloud only. Route search requests to a target cluster.
     if (!isHybridSearch && params.cluster_id) {
       request.search_params = [
         ...(request.search_params as KeyValuePair[]),
@@ -593,6 +594,8 @@ export const buildSearchRequest = (
     typeof rerank === 'object' &&
     'strategy' in rerank
   );
+  // Zilliz Cloud only. Route simplified and hybrid search requests to a target
+  // cluster.
   const clusterIdParam = params.cluster_id
     ? [{ key: CLUSTER_ID, value: params.cluster_id }]
     : [];

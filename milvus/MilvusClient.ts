@@ -84,7 +84,8 @@ export class MilvusClient extends GRPCClient {
   }
 
   /**
-   * Creates a lightweight DQL session pinned to a target cluster.
+   * Zilliz Cloud only. Creates a lightweight DQL session pinned to a target
+   * cluster.
    * The session reuses this client's connection and injects `cluster_id` into
    * search/query/get/iterator request parameters.
    * @param clusterId The target cluster id.
@@ -260,7 +261,8 @@ export class MilvusClient extends GRPCClient {
 }
 
 /**
- * Lightweight DQL session bound to a cluster id and backed by a parent client.
+ * Zilliz Cloud only. Lightweight DQL session bound to a cluster id and backed
+ * by a parent client.
  * Closing the session only prevents future session calls; it does not close the
  * parent client or its gRPC channel pool.
  */

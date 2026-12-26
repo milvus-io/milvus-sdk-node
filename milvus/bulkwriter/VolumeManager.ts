@@ -9,6 +9,10 @@ import {
   VolumeResponse,
 } from '../';
 
+/**
+ * Zilliz Cloud only. Manages Zilliz Cloud volumes through the control-plane
+ * API.
+ */
 export class VolumeManager {
   private readonly cloudEndpoint: string;
   private readonly apiKey: string;
